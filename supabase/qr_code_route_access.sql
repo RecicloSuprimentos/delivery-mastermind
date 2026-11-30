@@ -5,13 +5,11 @@
 --   Ou cole no SQL Editor do Supabase Studio (https://supabase.mgbase.com.br)
 -- =============================================================================
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
 -- 1. Tabela de tokens temporários por rota (validade padrão: 12 horas)
 CREATE TABLE IF NOT EXISTS public.route_tokens (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   route_id         UUID NOT NULL REFERENCES public.routes(id) ON DELETE CASCADE,
-  token            TEXT NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(32), 'hex'),
+  token            TEXT NOT NULL UNIQUE DEFAULT replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
   access_code      TEXT NOT NULL UNIQUE,
   expires_at       TIMESTAMPTZ NOT NULL DEFAULT (now() + INTERVAL '12 hours'),
   revoked          BOOLEAN NOT NULL DEFAULT false,
