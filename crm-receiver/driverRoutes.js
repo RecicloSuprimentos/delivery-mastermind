@@ -684,6 +684,13 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
           }, corsHeaders);
           return true;
         }
+        if (Object.keys(error || {}).length === 0) {
+          sendJson(res, 503, {
+            error: 'Cache da API do Supabase (PostgREST) desatualizado para a tabela route_tokens. Reinicie o container REST/PostgREST ou execute NOTIFY pgrst, \'reload schema\'.',
+            code: 'PGRST_SCHEMA_CACHE_STALE',
+          }, corsHeaders);
+          return true;
+        }
         throw error;
       }
 
@@ -1309,7 +1316,14 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
     return true;
   } catch (err) {
     console.error('[DRIVER_API] Erro inesperado:', err);
-    sendJson(res, 500, { error: err.message || 'Erro interno no servidor.' }, corsHeaders);
+    const errMsg =
+      err?.message ||
+      err?.error_description ||
+      err?.details ||
+      (err && typeof err === 'object' && Object.keys(err).length > 0
+        ? JSON.stringify(err)
+        : 'Erro interno no servidor (verifique o cache de schema do PostgREST).');
+    sendJson(res, 500, { error: errMsg }, corsHeaders);
     return true;
   }
 }

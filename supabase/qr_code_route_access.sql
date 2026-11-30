@@ -73,6 +73,9 @@ ALTER TABLE public.service_checklists
 ALTER TABLE public.service_failures
   ADD COLUMN IF NOT EXISTS photo_url TEXT;
 
--- 5. Garantir que RLS de service_role funcione sem restrições e anônimos não leiam diretamente
--- (Com RLS ativado e sem policies públicas, apenas service_role via backend acessa tokens/fotos/logs)
+-- 5. Garantir permissões explícitas para service_role e recarregar cache do PostgREST
+GRANT ALL ON TABLE public.route_tokens TO service_role;
+GRANT ALL ON TABLE public.route_proof_photos TO service_role;
+GRANT ALL ON TABLE public.route_activity_logs TO service_role;
+
 NOTIFY pgrst, 'reload schema';
