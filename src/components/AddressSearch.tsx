@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { CheckCircle2, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Loader2 } from "lucide-react";
 
 interface Location {
   lat: number;
@@ -10,19 +10,28 @@ interface Location {
 interface AddressSearchProps {
   value: string;
   onChange: (address: string) => void;
-  onLocationSelect: (location: Location) => void;
+  onLocationSelect: (location: Location | null) => void;
+  hasLocation?: boolean;
 }
 
-const AddressSearch = ({ value, onChange, onLocationSelect }: AddressSearchProps) => {
+const AddressSearch = ({
+  value,
+  onChange,
+  onLocationSelect,
+  hasLocation = false,
+}: AddressSearchProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const onChangeRef = useRef(onChange);
+  const onLocationSelectRef = useRef(onLocationSelect);
+
+  onChangeRef.current = onChange;
+  onLocationSelectRef.current = onLocationSelect;
 
   useEffect(() => {
-    if (!inputRef.current || !window.google) return;
+    if (!inputRef.current || !window.google?.maps?.places) return;
 
     try {
-      // Initialize Autocomplete
       autocompleteRef.current = new window.google.maps.places.Autocomplete(
         inputRef.current,
         {
@@ -31,38 +40,33 @@ const AddressSearch = ({ value, onChange, onLocationSelect }: AddressSearchProps
         }
       );
 
-      // Add place_changed listener
-      const listener = autocompleteRef.current.addListener(
-        "place_changed",
-        () => {
-          const place = autocompleteRef.current?.getPlace();
-          
-          if (place?.geometry?.location) {
-            onChange(place.formatted_address || "");
-            onLocationSelect({
-              lat: place.geometry.location.lat(),
-              lng: place.geometry.location.lng(),
-            });
-          }
-          setIsLoading(false);
-        }
-      );
+      const listener = autocompleteRef.current.addListener("place_changed", () => {
+        const place = autocompleteRef.current?.getPlace();
 
-      // Cleanup listener on unmount
+        if (place?.geometry?.location) {
+          onChangeRef.current(place.formatted_address || "");
+          onLocationSelectRef.current({
+            lat: place.geometry.location.lat(),
+            lng: place.geometry.location.lng(),
+          });
+        }
+      });
+
       return () => {
-        if (window.google) {
+        if (window.google?.maps?.event) {
           window.google.maps.event.removeListener(listener);
         }
       };
     } catch (error) {
       console.error("Error initializing Google Maps Autocomplete:", error);
-      setIsLoading(false);
     }
-  }, [onChange, onLocationSelect]);
+  }, []);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setIsLoading(true);
     onChange(e.target.value);
+    if (hasLocation) {
+      onLocationSelect(null);
+    }
   };
 
   return (
@@ -72,14 +76,26 @@ const AddressSearch = ({ value, onChange, onLocationSelect }: AddressSearchProps
         type="text"
         value={value}
         onChange={handleInputChange}
-        placeholder="Digite o endereço"
-        className="pr-10"
+        placeholder="Digite rua, número e selecione na lista..."
+        className={`bg-white pr-10 ${
+          hasLocation
+            ? "border-vibe-done/60 focus-visible:ring-vibe-done"
+            : value.trim().length > 0
+            ? "border-vibe-working/70 focus-visible:ring-vibe-working"
+            : "border-slate-200 focus-visible:ring-vibe-blue"
+        }`}
       />
-      {isLoading && (
-        <div className="absolute right-3 top-1/2 -translate-y-1/2">
-          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-        </div>
-      )}
+      <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+        {hasLocation ? (
+          <CheckCircle2 className="h-4 w-4 text-vibe-done" />
+        ) : (
+          <MapPin
+            className={`h-4 w-4 ${
+              value.trim().length > 0 ? "text-vibe-working" : "text-slate-400"
+            }`}
+          />
+        )}
+      </div>
     </div>
   );
 };

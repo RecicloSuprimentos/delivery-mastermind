@@ -1,7 +1,7 @@
+import { useEffect, useState } from "react";
+import InputMask from "react-input-mask";
+import { Mail, Phone, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import InputMask from 'react-input-mask';
-import { useState, useEffect, useRef } from 'react';
-import { useToast } from "@/components/ui/use-toast";
 
 interface CustomerInfoFieldsProps {
   customerName: string;
@@ -18,109 +18,106 @@ const CustomerInfoFields = ({
   phone,
   onPhoneChange,
   email,
-  onEmailChange
+  onEmailChange,
 }: CustomerInfoFieldsProps) => {
   const [mask, setMask] = useState("(99) 9999-9999");
-  const { toast } = useToast();
-  const nameRef = useRef<HTMLInputElement>(null);
-  const emailRef = useRef<HTMLInputElement>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Remove todos os caracteres não numéricos
-    const digits = phone.replace(/\D/g, '');
-    
-    // Verifica se é celular (começa com 9) ou telefone fixo para atualizar a máscara dinamicamente
+    const digits = phone.replace(/\D/g, "");
     if (digits.length > 2) {
-      const isCellPhone = digits.substring(2, 3) === '9';
+      const isCellPhone = digits.substring(2, 3) === "9";
       setMask(isCellPhone ? "(99) 99999-9999" : "(99) 9999-9999");
     }
-  }, [phone]);
-
-  const handlePhoneBlur = () => {
-    const digits = phone.replace(/\D/g, '');
-    // Valida apenas se houver algum dígito preenchido
-    if (digits.length > 0) {
-      const isCellPhone = digits.length > 2 && digits.substring(2, 3) === '9';
-      
-      if (digits.length !== (isCellPhone ? 11 : 10)) {
-        toast({
-          title: "Erro no telefone",
-          description: isCellPhone 
-            ? "Celular deve ter 11 dígitos (incluindo DDD)" 
-            : "Telefone fixo deve ter 10 dígitos (incluindo DDD)",
-          variant: "destructive",
-        });
+    if (phoneError) {
+      const isCellPhone = digits.length > 2 && digits.substring(2, 3) === "9";
+      if (digits.length === 0 || digits.length === (isCellPhone ? 11 : 10)) {
+        setPhoneError(null);
       }
     }
-  };
+  }, [phone, phoneError]);
 
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onPhoneChange(e.target.value);
-  };
+  const handlePhoneBlur = () => {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length === 0) {
+      setPhoneError(null);
+      return;
+    }
 
-  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const el = e.target;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    onCustomerNameChange(e.target.value.toUpperCase());
-    requestAnimationFrame(() => {
-      if (nameRef.current) {
-        nameRef.current.setSelectionRange(start, end);
-      }
-    });
-  };
-
-  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const el = e.target;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    onEmailChange(e.target.value.toLowerCase());
-    requestAnimationFrame(() => {
-      if (emailRef.current) {
-        emailRef.current.setSelectionRange(start, end);
-      }
-    });
+    const isCellPhone = digits.length > 2 && digits.substring(2, 3) === "9";
+    const expectedDigits = isCellPhone ? 11 : 10;
+    if (digits.length !== expectedDigits) {
+      setPhoneError(
+        isCellPhone
+          ? "Celular precisa de 11 dígitos (com DDD)"
+          : "Telefone precisa de 10 dígitos (com DDD)"
+      );
+    } else {
+      setPhoneError(null);
+    }
   };
 
   return (
-    <div className="space-y-2">
-      <div className="space-y-2">
-        <label className="text-sm font-medium">Nome do Cliente</label>
+    <div className="rounded-xl bg-vibe-bg/80 border border-slate-200/80 p-3.5 space-y-3">
+      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+        <User className="h-3.5 w-3.5 text-vibe-blue" />
+        <span>2. Dados do Cliente</span>
+      </div>
+
+      <div className="space-y-1.5">
+        <label className="text-xs font-semibold text-slate-700">
+          Nome do Cliente *
+        </label>
         <Input
           required
-          ref={nameRef}
           value={customerName}
-          onChange={handleNameChange}
-          placeholder="Nome completo"
+          onChange={(e) => onCustomerNameChange(e.target.value)}
+          placeholder="Ex: Maria da Silva ou Empresa Ltda"
+          className="bg-white border-slate-200 focus-visible:ring-vibe-blue"
         />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Telefone</label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1">
+            <Phone className="h-3 w-3 text-slate-400" />
+            <span>Telefone *</span>
+          </label>
           <InputMask
             mask={mask}
             value={phone}
-            onChange={handlePhoneChange}
+            onChange={(e) => onPhoneChange(e.target.value)}
             onBlur={handlePhoneBlur}
           >
-            {(inputProps: any) => (
+            {(inputProps: Record<string, unknown>) => (
               <Input
                 {...inputProps}
                 required
-                placeholder="(00) 0000-0000"
+                placeholder="(00) 00000-0000"
+                className={`bg-white ${
+                  phoneError
+                    ? "border-vibe-stuck focus-visible:ring-vibe-stuck"
+                    : "border-slate-200 focus-visible:ring-vibe-blue"
+                }`}
               />
             )}
           </InputMask>
+          {phoneError && (
+            <p className="text-[11px] font-medium text-vibe-stuck">{phoneError}</p>
+          )}
         </div>
-        <div className="space-y-2">
-          <label className="text-sm font-medium">E-mail</label>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1">
+            <Mail className="h-3 w-3 text-slate-400" />
+            <span>E-mail (opcional)</span>
+          </label>
           <Input
             type="email"
-            ref={emailRef}
             value={email}
-            onChange={handleEmailChange}
+            onChange={(e) => onEmailChange(e.target.value.toLowerCase())}
             placeholder="email@exemplo.com"
+            className="bg-white border-slate-200 focus-visible:ring-vibe-blue"
           />
         </div>
       </div>

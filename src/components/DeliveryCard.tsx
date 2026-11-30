@@ -1,24 +1,25 @@
+import { useEffect, useState } from "react";
+import { FileText } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
-import { useNavigate, useParams } from "react-router-dom";
-import CustomerInfoFields from "./CustomerInfoFields";
-import AddressFields from "./AddressFields";
-import ServiceCardHeader from "./ServiceCardHeader";
-import ServiceIdField from "./ServiceIdField";
-import ServiceFormActions from "./ServiceFormActions";
-import { CompletionTemplateSelector } from "./CompletionTemplateSelector";
-import { validateServiceForm } from "@/utils/serviceValidation";
-import { useQueryClient } from "@tanstack/react-query";
-import type { CompletionTemplate } from "@/types/driver";
 import type { Json } from "@/integrations/supabase/types";
+import { useToast } from "@/hooks/use-toast";
+import type { CompletionTemplate } from "@/types/driver";
 import {
   isTemplateActionCompatible,
   parseCompletionTemplate,
   sanitizeCompletionTemplate,
 } from "@/utils/completionTemplate";
+import { validateServiceForm } from "@/utils/serviceValidation";
+import AddressFields from "./AddressFields";
+import { CompletionTemplateSelector } from "./CompletionTemplateSelector";
+import CustomerInfoFields from "./CustomerInfoFields";
+import ServiceCardHeader from "./ServiceCardHeader";
+import ServiceFormActions from "./ServiceFormActions";
+import ServiceTypeSelector from "./ServiceTypeSelector";
 
 interface Location {
   lat: number;
@@ -43,6 +44,8 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
   const [serviceType, setServiceType] = useState<"coleta" | "entrega" | null>(null);
   const [completionTemplate, setCompletionTemplate] = useState<CompletionTemplate | null>(null);
   const [hadInitialTemplate, setHadInitialTemplate] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const { toast } = useToast();
   const navigate = useNavigate();
   const { id } = useParams();
@@ -50,42 +53,56 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
 
   useEffect(() => {
     const fetchService = async () => {
-      if (id) {
-        const { data, error } = await supabase
-          .from("services")
-          .select("*")
-          .eq("id", id)
-          .single();
+      if (!id) return;
 
-        if (error) {
-          toast({
-            title: "Erro",
-            description: "Erro ao carregar serviço",
-            variant: "destructive",
-          });
-          return;
-        }
+      const { data, error } = await supabase
+        .from("services")
+        .select("*")
+        .eq("id", id)
+        .single();
 
-        if (data) {
-          setServiceId(data.service_id);
-          setAddress(data.address);
-          setLocation(data.latitude && data.longitude ? { lat: data.latitude, lng: data.longitude } : null);
-          setCustomerName(data.customer_name);
-          setPhone(data.phone);
-          setEmail(data.email || "");
-          setComplement(data.complement || "");
-          setTimeWindow(data.time_window || "");
-          setObservations(data.observations || "");
-          setServiceType(data.type);
-          const parsedTemplate = parseCompletionTemplate(data.completion_template);
-          setCompletionTemplate(parsedTemplate);
-          setHadInitialTemplate(!!parsedTemplate);
-        }
+      if (error) {
+        toast({
+          title: "Erro",
+          description: "Erro ao carregar serviço",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (data) {
+        setServiceId(data.service_id);
+        setAddress(data.address);
+        setLocation(
+          data.latitude && data.longitude
+            ? { lat: data.latitude, lng: data.longitude }
+            : null
+        );
+        setCustomerName(data.customer_name);
+        setPhone(data.phone);
+        setEmail(data.email || "");
+        setComplement(data.complement || "");
+        setTimeWindow(data.time_window || "");
+        setObservations(data.observations || "");
+        setServiceType(data.type);
+        const parsedTemplate = parseCompletionTemplate(data.completion_template);
+        setCompletionTemplate(parsedTemplate);
+        setHadInitialTemplate(!!parsedTemplate);
       }
     };
 
     fetchService();
   }, [id, toast]);
+
+  const handleServiceTypeChange = (nextType: "coleta" | "entrega") => {
+    setServiceType(nextType);
+    if (
+      completionTemplate &&
+      !isTemplateActionCompatible(completionTemplate.action, nextType)
+    ) {
+      setCompletionTemplate(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +116,13 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       return;
     }
 
-    const validationError = validateServiceForm(serviceType, location, customerName, phone, address);
+    const validationError = validateServiceForm(
+      serviceType,
+      location,
+      customerName,
+      phone,
+      address
+    );
     if (validationError) {
       toast({
         title: "Erro",
@@ -115,7 +138,8 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
     ) {
       toast({
         title: "Erro",
-        description: "Selecione a forma de pagamento sugerida para Entrega e Receber.",
+        description:
+          "Selecione a forma de pagamento sugerida para Entrega e Receber.",
         variant: "destructive",
       });
       return;
@@ -133,24 +157,30 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      const generatedServiceId = serviceId || Math.random().toString(36).substring(2, 8).toUpperCase();
-      
-      const serviceData: any = {
+      const generatedServiceId =
+        serviceId || Math.random().toString(36).substring(2, 8).toUpperCase();
+
+      const sanitizedTemplate = sanitizeCompletionTemplate(
+        completionTemplate,
+        serviceType
+      );
+
+      const serviceData: Record<string, unknown> = {
         type: serviceType,
         service_id: generatedServiceId,
-        customer_name: customerName,
+        customer_name: customerName.trim(),
         phone,
         email,
         address,
-        complement,
+        complement: complement.trim(),
         time_window: timeWindow,
-        observations,
+        observations: observations.trim(),
         latitude: location?.lat,
         longitude: location?.lng,
       };
 
-      const sanitizedTemplate = sanitizeCompletionTemplate(completionTemplate, serviceType);
       if (sanitizedTemplate || (id && hadInitialTemplate)) {
         serviceData.completion_template = sanitizedTemplate as unknown as Json;
       }
@@ -159,31 +189,23 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
         serviceData.status = "not-assigned";
       }
 
-      let error;
-
-      if (id) {
-        ({ error } = await supabase
-          .from("services")
-          .update(serviceData)
-          .eq("id", id));
-      } else {
-        ({ error } = await supabase
-          .from("services")
-          .insert([serviceData]));
-      }
+      const { error } = id
+        ? await supabase.from("services").update(serviceData).eq("id", id)
+        : await supabase.from("services").insert([serviceData as never]);
 
       if (error) {
         console.error("Error saving service:", error);
         throw error;
       }
 
-      // Invalidate and refetch services query
       await queryClient.invalidateQueries({ queryKey: ["services"] });
       await queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
 
       toast({
         title: "Sucesso",
-        description: id ? "Serviço atualizado com sucesso!" : "Serviço criado com sucesso!",
+        description: id
+          ? "Serviço atualizado com sucesso!"
+          : "Serviço criado com sucesso!",
       });
 
       if (onSuccess) {
@@ -191,101 +213,106 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       } else {
         navigate("/");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error saving service:", error);
-      
-      let errorMessage = "Erro ao salvar serviço. Verifique se todos os campos estão preenchidos corretamente.";
-      
-      if (error?.code === '23505') {
+      const errObj = error as { code?: string; message?: string };
+
+      let errorMessage =
+        "Erro ao salvar serviço. Verifique se todos os campos estão preenchidos corretamente.";
+
+      if (errObj?.code === "23505") {
         const failedId = serviceId || "gerado automaticamente";
-        errorMessage = `Significa que o service_id (Código do Serviço) "${failedId}" já existe cadastrado na sua tabela de serviços!`;
+        errorMessage = `O código de serviço "${failedId}" já existe cadastrado na sua tabela de serviços!`;
       } else if (
-        error?.code === 'PGRST204' ||
-        String(error?.message || '').includes('completion_template')
+        errObj?.code === "PGRST204" ||
+        String(errObj?.message || "").includes("completion_template")
       ) {
-        errorMessage = "Coluna completion_template não encontrada no banco. Execute o script supabase/completion_template_migration.sql no Supabase Studio.";
+        errorMessage =
+          "Coluna completion_template não encontrada no banco. Execute o script supabase/completion_template_migration.sql no Supabase Studio.";
       }
 
       toast({
-        title: "Erro ao criar serviço",
+        title: "Erro ao salvar serviço",
         description: errorMessage,
         variant: "destructive",
       });
-    }
-  };
-
-  const observationsRef = useRef<HTMLTextAreaElement>(null);
-
-  const handleObservationsChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const el = e.target;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    setObservations(e.target.value.toUpperCase());
-    requestAnimationFrame(() => {
-      if (observationsRef.current) {
-        observationsRef.current.setSelectionRange(start, end);
-      }
-    });
-  };
-
-  const handleServiceTypeChange = (nextType: "coleta" | "entrega") => {
-    setServiceType(nextType);
-    if (completionTemplate && !isTemplateActionCompatible(completionTemplate.action, nextType)) {
-      setCompletionTemplate(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <Card className="w-full max-w-2xl mx-auto bg-white">
-      <ServiceCardHeader onClose={onClose} isEditing={!!id} />
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <ServiceIdField
-            serviceId={serviceId}
-            serviceType={serviceType}
-            onServiceIdChange={setServiceId}
-            onServiceTypeChange={handleServiceTypeChange}
-          />
+    <Card className="w-full max-w-4xl mx-auto bg-white border-0 shadow-2xl rounded-xl">
+      <ServiceCardHeader
+        onClose={onClose}
+        isEditing={!!id}
+        serviceType={serviceType}
+        serviceId={serviceId}
+      />
 
-          <CustomerInfoFields
-            customerName={customerName}
-            onCustomerNameChange={setCustomerName}
-            phone={phone}
-            onPhoneChange={setPhone}
-            email={email}
-            onEmailChange={setEmail}
-          />
+      <form onSubmit={handleSubmit}>
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Coluna Esquerda: O quê, Quem e Onde */}
+            <div className="lg:col-span-7 space-y-4">
+              <ServiceTypeSelector
+                value={serviceType}
+                onChange={handleServiceTypeChange}
+              />
 
-          <AddressFields
-            address={address}
-            onAddressChange={setAddress}
-            onLocationSelect={setLocation}
-            complement={complement}
-            onComplementChange={setComplement}
-            timeWindow={timeWindow}
-            onTimeWindowChange={setTimeWindow}
-          />
+              <CustomerInfoFields
+                customerName={customerName}
+                onCustomerNameChange={setCustomerName}
+                phone={phone}
+                onPhoneChange={setPhone}
+                email={email}
+                onEmailChange={setEmail}
+              />
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Observações</label>
-            <Textarea
-              value={observations}
-              onChange={handleObservationsChange}
-              ref={observationsRef}
-              placeholder="Informações adicionais"
-              className="resize-none"
-            />
+              <AddressFields
+                address={address}
+                onAddressChange={setAddress}
+                location={location}
+                onLocationSelect={setLocation}
+                complement={complement}
+                onComplementChange={setComplement}
+                timeWindow={timeWindow}
+                onTimeWindowChange={setTimeWindow}
+              />
+            </div>
+
+            {/* Coluna Direita: Como concluir & Observações */}
+            <div className="lg:col-span-5 space-y-4">
+              <CompletionTemplateSelector
+                serviceType={serviceType}
+                value={completionTemplate}
+                onChange={setCompletionTemplate}
+              />
+
+              <div className="rounded-xl bg-vibe-bg/80 border border-slate-200/80 p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <FileText className="h-3.5 w-3.5 text-vibe-purple" />
+                  <span>5. Observações para a Rota</span>
+                </div>
+                <Textarea
+                  value={observations}
+                  onChange={(e) => setObservations(e.target.value)}
+                  placeholder="Ex: Procurar João na portaria, interfone 302..."
+                  rows={3}
+                  className="bg-white border-slate-200 resize-none focus-visible:ring-vibe-blue"
+                />
+              </div>
+            </div>
           </div>
+        </CardContent>
 
-          <CompletionTemplateSelector
-            serviceType={serviceType}
-            value={completionTemplate}
-            onChange={setCompletionTemplate}
-          />
-
-          <ServiceFormActions onClose={onClose} isEditing={!!id} />
-        </form>
-      </CardContent>
+        <ServiceFormActions
+          onClose={onClose}
+          isEditing={!!id}
+          isSubmitting={isSubmitting}
+          serviceType={serviceType}
+        />
+      </form>
     </Card>
   );
 };
