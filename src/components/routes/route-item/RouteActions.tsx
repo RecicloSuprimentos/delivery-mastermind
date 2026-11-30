@@ -1,13 +1,14 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Printer, Eye, Edit, Check, X, Truck, Clipboard, ClipboardCheck } from "lucide-react";
+import { Printer, Eye, Edit, Check, X, Truck, Clipboard, ClipboardCheck, QrCode, Activity } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Route } from "@/types/routes";
 import { useRoutes } from "@/hooks/useRoutes";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { copyRouteToClipboard } from "@/components/routes/RoutePrintService";
+import { RouteTokenModal } from "@/components/driver/RouteTokenModal";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,13 +24,16 @@ import {
 interface RouteActionsProps {
   route: Route;
   onPrint: (route: Route) => void;
+  onOpenMonitor?: () => void;
+  onTokenChanged?: () => void;
 }
 
-export const RouteActions = ({ route, onPrint }: RouteActionsProps) => {
+export const RouteActions = ({ route, onPrint, onOpenMonitor, onTokenChanged }: RouteActionsProps) => {
   const navigate = useNavigate();
   const { updateRouteStatus } = useRoutes();
   const { toast } = useToast();
   const [isCopied, setIsCopied] = useState(false);
+  const [isTokenModalOpen, setIsTokenModalOpen] = useState(false);
 
   const handleCopyToClipboard = async () => {
     try {
@@ -239,6 +243,26 @@ export const RouteActions = ({ route, onPrint }: RouteActionsProps) => {
           : <Clipboard className="h-3.5 w-3.5" />
         }
       </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setIsTokenModalOpen(true)}
+        className="h-6 w-6 p-0 text-primary hover:text-primary/80 hover:bg-primary/10"
+        title="QR Code e código de acesso do entregador"
+      >
+        <QrCode className="h-3.5 w-3.5" />
+      </Button>
+      {onOpenMonitor && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onOpenMonitor}
+          className="h-6 w-6 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+          title="Acompanhar progresso e comprovantes"
+        >
+          <Activity className="h-3.5 w-3.5" />
+        </Button>
+      )}
       <Button 
         variant="ghost" 
         size="sm" 
@@ -264,6 +288,13 @@ export const RouteActions = ({ route, onPrint }: RouteActionsProps) => {
       >
         <Truck className="h-4 w-4" />
       </Button>
+
+      <RouteTokenModal
+        route={route}
+        isOpen={isTokenModalOpen}
+        onClose={() => setIsTokenModalOpen(false)}
+        onTokenChanged={onTokenChanged}
+      />
     </div>
   );
 };

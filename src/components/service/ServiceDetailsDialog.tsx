@@ -1,6 +1,6 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SendToBack, PackageCheck, MapPin, Phone, Clock, FileEdit, Mail, Camera, CheckCircle2 } from "lucide-react";
+import { SendToBack, PackageCheck, MapPin, Phone, Clock, FileEdit, Mail, Camera, CheckCircle2, XCircle } from "lucide-react";
 import type { Service } from "@/types/services";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -29,11 +29,20 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
     }
   };
 
-  // Dados do comprovante Lalamove (gravados pelo webhook ao confirmar entrega)
   const completionDetails = service.completion_details as {
     completedAt?: string;
     podPhotoUrl?: string;
     observations?: string;
+    responsibleName?: string;
+    paymentMethod?: string;
+    collectedItems?: string;
+  } | undefined;
+
+  const failureDetails = service.failure_details as {
+    reason?: string;
+    observations?: string;
+    completedAt?: string;
+    podPhotoUrl?: string;
   } | undefined;
 
   return (
@@ -105,18 +114,41 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
             )}
           </div>
 
-          {/* Comprovante de entrega Lalamove */}
+          {/* Comprovante de entrega / coleta */}
           {service.status === 'completed' && completionDetails && (
             <div className="bg-white rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-2 text-green-700 font-medium">
                 <CheckCircle2 className="h-4 w-4" />
-                <span className="text-sm">Entrega Confirmada</span>
+                <span className="text-sm">
+                  {isCollection ? "Coleta Confirmada" : "Entrega Confirmada"}
+                </span>
               </div>
 
               {completionDetails.completedAt && (
                 <div className="text-sm text-gray-600">
                   <span className="text-gray-500">Horário: </span>
                   {formatDate(completionDetails.completedAt)}
+                </div>
+              )}
+
+              {completionDetails.responsibleName && (
+                <div className="text-sm text-gray-600">
+                  <span className="text-gray-500">Responsável: </span>
+                  {completionDetails.responsibleName}
+                </div>
+              )}
+
+              {completionDetails.paymentMethod && (
+                <div className="text-sm text-gray-600">
+                  <span className="text-gray-500">Pagamento: </span>
+                  {completionDetails.paymentMethod}
+                </div>
+              )}
+
+              {completionDetails.collectedItems && (
+                <div className="text-sm text-gray-600">
+                  <span className="text-gray-500">Itens coletados: </span>
+                  {completionDetails.collectedItems}
                 </div>
               )}
 
@@ -132,10 +164,56 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
                   href={completionDetails.podPhotoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                  className="inline-flex flex-col gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                >
+                  <img
+                    src={completionDetails.podPhotoUrl}
+                    alt="Comprovante"
+                    className="w-36 h-24 object-cover rounded-md border border-gray-200"
+                  />
+                  <span className="inline-flex items-center gap-1.5">
+                    <Camera className="h-4 w-4" />
+                    Ver foto comprovante
+                  </span>
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Ocorrência / não realizado */}
+          {service.status === 'cancelled' && failureDetails && (
+            <div className="bg-white rounded-lg p-4 space-y-3">
+              <div className="flex items-center gap-2 text-red-700 font-medium">
+                <XCircle className="h-4 w-4" />
+                <span className="text-sm">Serviço Não Realizado</span>
+              </div>
+              {failureDetails.completedAt && (
+                <div className="text-sm text-gray-600">
+                  <span className="text-gray-500">Horário: </span>
+                  {formatDate(failureDetails.completedAt)}
+                </div>
+              )}
+              {failureDetails.reason && (
+                <div className="text-sm text-gray-600">
+                  <span className="text-gray-500">Motivo: </span>
+                  {failureDetails.reason}
+                </div>
+              )}
+              {failureDetails.observations && (
+                <div className="text-sm text-gray-600">
+                  <span className="text-gray-500">Obs: </span>
+                  {failureDetails.observations}
+                </div>
+              )}
+              {failureDetails.podPhotoUrl && (
+                <a
+                  href={failureDetails.podPhotoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline"
                 >
                   <Camera className="h-4 w-4" />
-                  Ver foto comprovante
+                  Ver foto da ocorrência
                 </a>
               )}
             </div>

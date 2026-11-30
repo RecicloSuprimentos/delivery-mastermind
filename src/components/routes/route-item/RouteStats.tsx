@@ -43,7 +43,9 @@ export const RouteStats = ({ route }: RouteStatsProps) => {
       case 'not-assigned': return 'bg-[#C4C4C4] text-white';
       case 'assigned': return 'bg-vibe-blue text-white';
       case 'accepted': return 'bg-vibe-purple text-white';
-      case 'in-transit': return 'bg-vibe-working text-white';
+      case 'in-transit':
+      case 'in-progress':
+        return 'bg-vibe-working text-white';
       case 'completed': return 'bg-vibe-done text-white';
       case 'cancelled': return 'bg-vibe-stuck text-white';
       default: return 'bg-gray-300 text-white';

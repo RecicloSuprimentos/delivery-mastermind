@@ -1,5 +1,6 @@
 const http = require('http');
 const { createClient } = require('@supabase/supabase-js');
+const { handleDriverApi } = require('./driverRoutes');
 
 const PORT = 3001;
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://supabase.mgbase.com.br';
@@ -67,6 +68,13 @@ const server = http.createServer(async (req, res) => {
   }
 
   const url = new URL(req.url, `http://localhost`);
+
+  // Rotas de acesso do entregador (QR Code / Código curto + acompanhamento admin)
+  if (url.pathname.startsWith('/api/driver/')) {
+    await handleDriverApi(req, res, url, supabase, corsHeaders);
+    return;
+  }
+
   const isLalamoveWebhook = url.pathname === '/webhook/lalamove';
 
   // Lalamove valida o endpoint com GET — retornar 200 imediatamente

@@ -94,6 +94,23 @@ server {
     }
 
     # =========================================================================
+    # API DE ACESSO DO ENTREGADOR (QR CODE / CÓDIGO CURTO + FOTOS COMPROVANTES)
+    # Proxy interno para o micro-serviço crm-receiver (porta 3001) com service_role
+    # =========================================================================
+    location /api/driver/ {
+        client_max_body_size 15m;
+        resolver 127.0.0.11 valid=10s;
+        set $driver_backend http://crm-receiver:3001;
+
+        proxy_pass $driver_backend$request_uri;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # =========================================================================
     # WEBHOOK DO CRM (SEM SENHA)
     # Rota obscura para receber o webhook e injetar as chaves seguras do Supabase
     # =========================================================================

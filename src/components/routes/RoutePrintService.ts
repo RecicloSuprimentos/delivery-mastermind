@@ -1,5 +1,7 @@
 
 import { Route } from "@/types/routes";
+import QRCode from "qrcode";
+import { ensureRouteToken, getDriverAccessPortalUrl, getDriverRouteUrl } from "@/hooks/useRouteToken";
 
 const statusTranslations: Record<string, string> = {
   'draft': 'Rascunho',
@@ -31,6 +33,21 @@ export const printRoute = async (route: Route) => {
       console.error("Bloqueador de pop-up impediu a abertura da janela de impressão.");
       return;
     }
+
+    // Gerar/recuperar token temporário (12h) e QR Code para inclusão no formulário A4
+    let qrDataUrl: string | null = null;
+    let accessCode: string | null = null;
+    try {
+      if (route.status !== 'cancelled') {
+        const tokenRecord = await ensureRouteToken(route.id);
+        const driverUrl = getDriverRouteUrl(tokenRecord.token);
+        qrDataUrl = await QRCode.toDataURL(driverUrl, { width: 140, margin: 1 });
+        accessCode = tokenRecord.access_code;
+      }
+    } catch (tokenErr) {
+      console.warn("Não foi possível gerar QR Code na impressão:", tokenErr);
+    }
+    const accessPortalHost = getDriverAccessPortalUrl().replace(/^https?:\/\//, '');
 
     const formatTime = (timeStr?: string) => timeStr ? timeStr.substring(0, 5) : "";
     
@@ -148,13 +165,51 @@ export const printRoute = async (route: Route) => {
             h1 { font-size: 15px; margin-top: 0; margin-bottom: 2px; color: #111; border-bottom: 2px solid #000; padding-bottom: 4px; line-height: 1.1; }
             .header-grid {
               display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 8px;
+              grid-template-columns: ${qrDataUrl ? '1fr 1fr auto' : '1fr 1fr'};
+              gap: 10px;
+              align-items: center;
               margin-bottom: 8px;
               background: #f8f9fc;
               padding: 8px 12px;
               border-radius: 6px;
               border: 1px solid #e2e8f0;
+            }
+            .qr-box {
+              display: flex;
+              flex-direction: column;
+              align-items: center;
+              justify-content: center;
+              background: #fff;
+              border: 1px solid #cbd5e1;
+              border-radius: 6px;
+              padding: 5px 8px;
+              text-align: center;
+              min-width: 112px;
+            }
+            .qr-box img {
+              width: 84px;
+              height: 84px;
+              display: block;
+            }
+            .qr-title {
+              font-size: 9px;
+              font-weight: bold;
+              text-transform: uppercase;
+              color: #334155;
+              margin-bottom: 2px;
+            }
+            .qr-code-text {
+              font-size: 12px;
+              font-weight: bold;
+              letter-spacing: 1.5px;
+              color: #000;
+              margin-top: 2px;
+              font-family: monospace;
+            }
+            .qr-sub {
+              font-size: 8px;
+              color: #475569;
+              margin-top: 1px;
             }
             .info-item { margin-bottom: 4px; font-size: 13px; }
             .label { font-weight: bold; color: #475569; }
@@ -220,6 +275,13 @@ export const printRoute = async (route: Route) => {
               <div class="info-item"><span class="label">Tempo Previsto:</span> ${formattedDuration}</div>
               <div class="info-item"><span class="label">Qtd de Paradas:</span> ${allStops.length}</div>
             </div>
+            ${qrDataUrl ? `
+            <div class="qr-box">
+              <div class="qr-title">Acesso Entregador</div>
+              <img src="${qrDataUrl}" alt="QR Code da Rota" />
+              <div class="qr-code-text">${accessCode || ''}</div>
+              <div class="qr-sub">${accessPortalHost}</div>
+            </div>` : ''}
           </div>
 
           <table>

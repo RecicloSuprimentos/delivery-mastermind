@@ -6,6 +6,7 @@ import { useRouteBasicMutations } from "./mutations/useRouteBasicMutations";
 import { useRouteStopsMutations } from "./mutations/useRouteStopsMutations";
 import { useServiceStatusMutations } from "./mutations/useServiceStatusMutations";
 import type { Database } from "@/integrations/supabase/types";
+import { ensureRouteToken } from "@/hooks/useRouteToken";
 
 type RouteInsert = Database["public"]["Tables"]["routes"]["Insert"];
 
@@ -98,6 +99,11 @@ export const useRouteMutations = (routeId?: string) => {
         if (allServiceIds.length > 0) {
           await updateServicesStatus(allServiceIds, "assigned");
         }
+
+        // Gerar automaticamente o token de acesso QR Code / Código curto (não bloqueante)
+        ensureRouteToken(newRoute.id).catch((err) => {
+          console.warn("[DEBUG] Aviso ao gerar token automático da rota:", err?.message || err);
+        });
         
         return newRoute;
       }

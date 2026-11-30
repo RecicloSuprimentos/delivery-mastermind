@@ -1,30 +1,116 @@
-
+import { useState } from "react";
+import { Activity, Camera, Clock, KeyRound } from "lucide-react";
+import { format, isValid } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import { Route } from "@/types/routes";
+import type { RouteProgressSummary } from "@/types/driver";
 import { RouteActions } from "./RouteActions";
 import { RouteStats } from "./RouteStats";
 import { formatDateTime } from "./utils";
+import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import { RouteMonitorModal } from "@/components/driver/RouteMonitorModal";
 
 interface RouteListItemProps {
   route: Route;
   onPrint: (route: Route) => void;
   statusTranslations: Record<string, string>;
+  progress?: RouteProgressSummary;
+  onRefreshProgress?: () => void;
 }
 
-export const RouteListItem = ({ route, onPrint, statusTranslations }: RouteListItemProps) => {
+export const RouteListItem = ({
+  route,
+  onPrint,
+  progress,
+  onRefreshProgress,
+}: RouteListItemProps) => {
+  const [isMonitorOpen, setIsMonitorOpen] = useState(false);
+
+  const formattedLastUpdate = (() => {
+    if (!progress?.last_updated_at) return null;
+    const d = new Date(progress.last_updated_at);
+    return isValid(d) ? format(d, "dd/MM HH:mm", { locale: ptBR }) : null;
+  })();
+
   return (
-    <div className="bg-white p-4 rounded-lg shadow-sm border-none transition-all hover:shadow-md">
-      <div className="flex flex-col space-y-3">
-        <div className="flex justify-between items-start">
-          <div>
-            <h3 className="text-sm font-semibold">{route.name}</h3>
-            <p className="text-xs text-gray-500">
-              {formatDateTime(route.start_time)}
-            </p>
+    <>
+      <div className="bg-white p-4 rounded-lg shadow-sm border-none transition-all hover:shadow-md">
+        <div className="flex flex-col space-y-3">
+          <div className="flex justify-between items-start gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">{route.name}</h3>
+              <p className="text-xs text-gray-500">
+                {formatDateTime(route.start_time)}
+              </p>
+            </div>
+            <RouteActions
+              route={route}
+              onPrint={onPrint}
+              onOpenMonitor={() => setIsMonitorOpen(true)}
+              onTokenChanged={onRefreshProgress}
+            />
           </div>
-          <RouteActions route={route} onPrint={onPrint} />
+
+          <RouteStats route={route} />
+
+          {progress && route.status !== "cancelled" && (
+            <div className="pt-2 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex-1 space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="font-medium text-gray-700">
+                    Progresso: <strong>{progress.percent}%</strong>
+                  </span>
+                  <span className="text-amber-700 font-medium">
+                    Pendentes: {progress.pending}
+                  </span>
+                  <span className="text-green-700 font-medium">
+                    Realizadas: {progress.completed}
+                  </span>
+                  <span className="text-red-700 font-medium">
+                    Não realizadas: {progress.failed}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
+                    <Camera className="w-3.5 h-3.5" />
+                    Comprovantes: {progress.proofs_count}
+                  </span>
+                  {formattedLastUpdate && (
+                    <span className="inline-flex items-center gap-1 text-gray-500">
+                      <Clock className="w-3 h-3" />
+                      Atualizado: {formattedLastUpdate}
+                    </span>
+                  )}
+                  {progress.active_token?.access_code && (
+                    <span className="inline-flex items-center gap-1 bg-primary/10 text-primary px-2 py-0.5 rounded font-mono font-semibold">
+                      <KeyRound className="w-3 h-3" />
+                      {progress.active_token.access_code}
+                    </span>
+                  )}
+                </div>
+                <Progress value={progress.percent} className="h-1.5" />
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsMonitorOpen(true)}
+                className="h-7 text-xs gap-1.5 shrink-0"
+              >
+                <Activity className="w-3.5 h-3.5 text-blue-600" />
+                Acompanhar
+              </Button>
+            </div>
+          )}
         </div>
-        <RouteStats route={route} />
       </div>
-    </div>
+
+      <RouteMonitorModal
+        routeId={route.id}
+        routeName={route.name}
+        isOpen={isMonitorOpen}
+        onClose={() => setIsMonitorOpen(false)}
+      />
+    </>
   );
 };

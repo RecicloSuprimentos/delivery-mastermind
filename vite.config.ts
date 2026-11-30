@@ -35,6 +35,11 @@ export default defineConfig(({ mode }) => ({
         changeOrigin: true,
         secure: true,
       },
+      '/api/driver': {
+        target: process.env.VITE_API_PROXY_TARGET || 'https://roterizador.mgbase.com.br',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
   plugins: [

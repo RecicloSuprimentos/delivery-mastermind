@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { LoadScript } from "@react-google-maps/api";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { AgentProtectedRoute } from "@/components/auth/AgentProtectedRoute";
@@ -19,6 +19,8 @@ import LalamoveIntegrationPage from "./pages/routes/LalamoveIntegrationPage";
 import AgentPage from "./pages/AgentPage";
 import RealTimeMonitoring from "./pages/RealTimeMonitoring";
 import DashboardPage from "./pages/DashboardPage";
+import DriverRouteView from "./pages/DriverRouteView";
+import DriverAccessPage from "./pages/DriverAccessPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -152,10 +154,31 @@ const App = () => {
   return (
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
-        <AppContent />
+        <AppRouterSwitch />
       </QueryClientProvider>
     </BrowserRouter>
   );
+};
+
+const AppRouterSwitch = () => {
+  const location = useLocation();
+  const isPublicDriverRoute =
+    location.pathname.startsWith("/rota/") || location.pathname === "/acesso";
+
+  if (isPublicDriverRoute) {
+    return (
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <Routes>
+          <Route path="/rota/:token" element={<DriverRouteView />} />
+          <Route path="/acesso" element={<DriverAccessPage />} />
+        </Routes>
+      </TooltipProvider>
+    );
+  }
+
+  return <AppContent />;
 };
 
 export default App;
