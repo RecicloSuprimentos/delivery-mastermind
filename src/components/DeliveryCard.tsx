@@ -9,8 +9,16 @@ import AddressFields from "./AddressFields";
 import ServiceCardHeader from "./ServiceCardHeader";
 import ServiceIdField from "./ServiceIdField";
 import ServiceFormActions from "./ServiceFormActions";
+import { CompletionTemplateSelector } from "./CompletionTemplateSelector";
 import { validateServiceForm } from "@/utils/serviceValidation";
 import { useQueryClient } from "@tanstack/react-query";
+import type { CompletionTemplate } from "@/types/driver";
+import type { Json } from "@/integrations/supabase/types";
+import {
+  isTemplateActionCompatible,
+  parseCompletionTemplate,
+  sanitizeCompletionTemplate,
+} from "@/utils/completionTemplate";
 
 interface Location {
   lat: number;
@@ -33,6 +41,8 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
   const [timeWindow, setTimeWindow] = useState("");
   const [observations, setObservations] = useState("");
   const [serviceType, setServiceType] = useState<"coleta" | "entrega" | null>(null);
+  const [completionTemplate, setCompletionTemplate] = useState<CompletionTemplate | null>(null);
+  const [hadInitialTemplate, setHadInitialTemplate] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
   const { id } = useParams();
@@ -67,6 +77,9 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
           setTimeWindow(data.time_window || "");
           setObservations(data.observations || "");
           setServiceType(data.type);
+          const parsedTemplate = parseCompletionTemplate(data.completion_template);
+          setCompletionTemplate(parsedTemplate);
+          setHadInitialTemplate(!!parsedTemplate);
         }
       }
     };
@@ -96,6 +109,30 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       return;
     }
 
+    if (
+      completionTemplate?.action === "entrega_receber" &&
+      !completionTemplate.payment_method_id
+    ) {
+      toast({
+        title: "Erro",
+        description: "Selecione a forma de pagamento sugerida para Entrega e Receber.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (
+      completionTemplate?.action === "recolher_itens" &&
+      !completionTemplate.collected_items?.trim()
+    ) {
+      toast({
+        title: "Erro",
+        description: "Descreva os itens a coletar para a ação Recolher Itens.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
       const generatedServiceId = serviceId || Math.random().toString(36).substring(2, 8).toUpperCase();
       
@@ -112,6 +149,11 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
         latitude: location?.lat,
         longitude: location?.lng,
       };
+
+      const sanitizedTemplate = sanitizeCompletionTemplate(completionTemplate, serviceType);
+      if (sanitizedTemplate || (id && hadInitialTemplate)) {
+        serviceData.completion_template = sanitizedTemplate as unknown as Json;
+      }
 
       if (!id) {
         serviceData.status = "not-assigned";
@@ -157,6 +199,11 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       if (error?.code === '23505') {
         const failedId = serviceId || "gerado automaticamente";
         errorMessage = `Significa que o service_id (Código do Serviço) "${failedId}" já existe cadastrado na sua tabela de serviços!`;
+      } else if (
+        error?.code === 'PGRST204' ||
+        String(error?.message || '').includes('completion_template')
+      ) {
+        errorMessage = "Coluna completion_template não encontrada no banco. Execute o script supabase/completion_template_migration.sql no Supabase Studio.";
       }
 
       toast({
@@ -181,16 +228,23 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
     });
   };
 
+  const handleServiceTypeChange = (nextType: "coleta" | "entrega") => {
+    setServiceType(nextType);
+    if (completionTemplate && !isTemplateActionCompatible(completionTemplate.action, nextType)) {
+      setCompletionTemplate(null);
+    }
+  };
+
   return (
     <Card className="w-full max-w-2xl mx-auto bg-white">
-      <ServiceCardHeader onClose={onClose} />
+      <ServiceCardHeader onClose={onClose} isEditing={!!id} />
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-3">
           <ServiceIdField
             serviceId={serviceId}
             serviceType={serviceType}
             onServiceIdChange={setServiceId}
-            onServiceTypeChange={setServiceType}
+            onServiceTypeChange={handleServiceTypeChange}
           />
 
           <CustomerInfoFields
@@ -222,6 +276,12 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
               className="resize-none"
             />
           </div>
+
+          <CompletionTemplateSelector
+            serviceType={serviceType}
+            value={completionTemplate}
+            onChange={setCompletionTemplate}
+          />
 
           <ServiceFormActions onClose={onClose} isEditing={!!id} />
         </form>

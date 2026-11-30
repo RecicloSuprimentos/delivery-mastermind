@@ -4,12 +4,13 @@ import { X } from "lucide-react";
 
 interface ServiceCardHeaderProps {
   onClose?: () => void;
+  isEditing?: boolean;
 }
 
-const ServiceCardHeader = ({ onClose }: ServiceCardHeaderProps) => {
+const ServiceCardHeader = ({ onClose, isEditing }: ServiceCardHeaderProps) => {
   return (
     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-      <CardTitle>Novo Serviço</CardTitle>
+      <CardTitle>{isEditing ? "Editar Serviço" : "Novo Serviço"}</CardTitle>
       <Button
         variant="ghost"
         size="icon"

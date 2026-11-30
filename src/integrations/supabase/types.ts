@@ -428,6 +428,7 @@ export type Database = {
           complement: string | null
           completed_at: string | null
           completion_details: Json | null
+          completion_template: Json | null
           created_at: string | null
           customer_name: string
           email: string | null
@@ -450,6 +451,7 @@ export type Database = {
           complement?: string | null
           completed_at?: string | null
           completion_details?: Json | null
+          completion_template?: Json | null
           created_at?: string | null
           customer_name: string
           email?: string | null
@@ -472,6 +474,7 @@ export type Database = {
           complement?: string | null
           completed_at?: string | null
           completion_details?: Json | null
+          completion_template?: Json | null
           created_at?: string | null
           customer_name?: string
           email?: string | null

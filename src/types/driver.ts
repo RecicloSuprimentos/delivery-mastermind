@@ -1,3 +1,17 @@
+export type CompletionTemplateAction =
+  | "somente_entregar"
+  | "troca"
+  | "entrega_receber"
+  | "recolher_itens";
+
+export interface CompletionTemplate {
+  action: CompletionTemplateAction;
+  swap_note?: string | null;
+  payment_method_id?: string | null;
+  payment_note?: string | null;
+  collected_items?: string | null;
+}
+
 export interface RouteTokenRecord {
   id: string;
   route_id: string;
@@ -25,6 +39,7 @@ export interface DriverService {
   longitude?: number | null;
   completed_at?: string | null;
   updated_at?: string | null;
+  completion_template?: CompletionTemplate | null;
   completion_details?: {
     responsibleName?: string;
     paymentMethod?: string;

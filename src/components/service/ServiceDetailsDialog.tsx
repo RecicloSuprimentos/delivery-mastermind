@@ -1,7 +1,15 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SendToBack, PackageCheck, MapPin, Phone, Clock, FileEdit, Mail, Camera, CheckCircle2, XCircle } from "lucide-react";
+import { SendToBack, PackageCheck, MapPin, Phone, Clock, FileEdit, Mail, Camera, CheckCircle2, XCircle, Zap } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import type { Service } from "@/types/services";
+import type { PaymentMethodOption } from "@/types/driver";
+import {
+  COMPLETION_ACTIONS,
+  getPaymentMethodName,
+  parseCompletionTemplate,
+} from "@/utils/completionTemplate";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -12,7 +20,27 @@ interface ServiceDetailsDialogProps {
 }
 
 export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetailsDialogProps) => {
+  const parsedTemplate = parseCompletionTemplate(service?.completion_template);
+
+  const { data: paymentMethods = [] } = useQuery({
+    queryKey: ["paymentMethods"],
+    enabled: isOpen && !!parsedTemplate?.payment_method_id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("payment_methods")
+        .select("id, name");
+      if (error) return [] as PaymentMethodOption[];
+      return (data || []) as PaymentMethodOption[];
+    },
+  });
+
   if (!service) return null;
+
+  const templateMeta = parsedTemplate ? COMPLETION_ACTIONS[parsedTemplate.action] : null;
+  const suggestedPaymentName = getPaymentMethodName(
+    parsedTemplate?.payment_method_id,
+    paymentMethods
+  );
 
   const isCollection = service.type === "coleta";
   const bgColor = isCollection ? "bg-[#F2FCE2]" : "bg-[#D3E4FD]";
@@ -91,6 +119,39 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
               <div className="flex items-start gap-2 text-gray-600">
                 <FileEdit className="h-4 w-4 mt-1 shrink-0" />
                 <span className="text-sm whitespace-pre-wrap">{service.observations}</span>
+              </div>
+            )}
+
+            {parsedTemplate && templateMeta && (
+              <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs text-slate-700">
+                <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                  <Zap className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                  <span>Ação pré-configurada: {templateMeta.shortLabel}</span>
+                </div>
+                {parsedTemplate.swap_note && (
+                  <div>
+                    <span className="text-slate-500">Retirar na troca: </span>
+                    <span className="font-medium">{parsedTemplate.swap_note}</span>
+                  </div>
+                )}
+                {suggestedPaymentName && (
+                  <div>
+                    <span className="text-slate-500">Pagamento sugerido: </span>
+                    <span className="font-medium">{suggestedPaymentName}</span>
+                  </div>
+                )}
+                {parsedTemplate.payment_note && (
+                  <div>
+                    <span className="text-slate-500">Detalhe pagamento: </span>
+                    <span>{parsedTemplate.payment_note}</span>
+                  </div>
+                )}
+                {parsedTemplate.collected_items && (
+                  <div>
+                    <span className="text-slate-500">Itens a coletar: </span>
+                    <span className="font-medium">{parsedTemplate.collected_items}</span>
+                  </div>
+                )}
               </div>
             )}
           </div>

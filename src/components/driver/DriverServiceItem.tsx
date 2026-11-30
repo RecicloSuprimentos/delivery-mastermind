@@ -1,8 +1,11 @@
 import { useState } from "react";
 import {
+  ArrowLeftRight,
   Camera,
   Check,
+  CheckCircle2,
   Clock,
+  CreditCard,
   Info,
   Loader2,
   MapPin,
@@ -40,6 +43,10 @@ import { DriverDeliveryForm } from "./DriverDeliveryForm";
 import { DriverCollectionForm } from "./DriverCollectionForm";
 import { DriverFailureForm } from "./DriverFailureForm";
 import { useToast } from "@/hooks/use-toast";
+import {
+  getPaymentMethodName,
+  parseCompletionTemplate,
+} from "@/utils/completionTemplate";
 
 interface DriverServiceItemProps {
   token: string;
@@ -160,6 +167,12 @@ export const DriverServiceItem = ({
     service.failure_details?.podPhotoUrl ||
     null;
 
+  const template = parseCompletionTemplate(service.completion_template);
+  const suggestedPaymentName = getPaymentMethodName(
+    template?.payment_method_id,
+    paymentMethods
+  );
+
   return (
     <>
       <div
@@ -247,6 +260,82 @@ export const DriverServiceItem = ({
               <span className="text-sm whitespace-pre-wrap break-words">
                 {service.observations}
               </span>
+            </div>
+          )}
+
+          {!isFinished && template && (
+            <div
+              className={`flex items-start gap-2 rounded-xl p-2.5 border text-sm ${
+                template.action === "somente_entregar"
+                  ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
+                  : template.action === "entrega_receber"
+                  ? "bg-slate-50 border-slate-200 text-slate-900"
+                  : "bg-blue-50/80 border-blue-200 text-blue-900"
+              }`}
+            >
+              {template.action === "somente_entregar" && (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="font-semibold">Já pago — somente entregar</span>
+                    {template.payment_note && (
+                      <span className="block text-xs text-emerald-800 mt-0.5">
+                        {template.payment_note}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+              {template.action === "troca" && (
+                <>
+                  <ArrowLeftRight className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="font-semibold">Troca de item</span>
+                    {template.swap_note && (
+                      <span className="block text-xs text-blue-800 mt-0.5">
+                        Retirar: {template.swap_note}
+                      </span>
+                    )}
+                    {(suggestedPaymentName || template.payment_note) && (
+                      <span className="block text-xs text-blue-800 mt-0.5">
+                        {suggestedPaymentName
+                          ? `Pagamento opcional (${suggestedPaymentName})`
+                          : "Pagamento opcional"}
+                        {template.payment_note ? ` — ${template.payment_note}` : ""}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+              {template.action === "entrega_receber" && (
+                <>
+                  <CreditCard className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="font-semibold">
+                      Cobrar na entrega
+                      {suggestedPaymentName ? ` — Sugestão: ${suggestedPaymentName}` : ""}
+                    </span>
+                    {template.payment_note && (
+                      <span className="block text-xs text-slate-700 mt-0.5">
+                        {template.payment_note}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
+              {template.action === "recolher_itens" && (
+                <>
+                  <Package className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="font-semibold">Itens a coletar</span>
+                    {template.collected_items && (
+                      <span className="block text-xs text-blue-800 mt-0.5">
+                        {template.collected_items}
+                      </span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

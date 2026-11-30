@@ -1,4 +1,6 @@
 
+import type { CompletionTemplate } from "./driver";
+
 export type ValidStatus = "not-assigned" | "assigned" | "accepted" | "in-transit" | "arrived" | "completed" | "cancelled";
 
 export interface Service {
@@ -22,6 +24,7 @@ export interface Service {
     id: string;
     name: string;
   };
+  completion_template?: CompletionTemplate | null;
   completion_details?: {
     responsibleName?: string;
     collectedItems?: string;
