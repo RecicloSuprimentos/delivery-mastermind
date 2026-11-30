@@ -1,6 +1,6 @@
 import { Input } from "@/components/ui/input";
 import InputMask from 'react-input-mask';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useToast } from "@/components/ui/use-toast";
 
 interface CustomerInfoFieldsProps {
@@ -22,6 +22,8 @@ const CustomerInfoFields = ({
 }: CustomerInfoFieldsProps) => {
   const [mask, setMask] = useState("(99) 9999-9999");
   const { toast } = useToast();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // Remove todos os caracteres não numéricos
@@ -57,11 +59,27 @@ const CustomerInfoFields = ({
   };
 
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const el = e.target;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
     onCustomerNameChange(e.target.value.toUpperCase());
+    requestAnimationFrame(() => {
+      if (nameRef.current) {
+        nameRef.current.setSelectionRange(start, end);
+      }
+    });
   };
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const el = e.target;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
     onEmailChange(e.target.value.toLowerCase());
+    requestAnimationFrame(() => {
+      if (emailRef.current) {
+        emailRef.current.setSelectionRange(start, end);
+      }
+    });
   };
 
   return (
@@ -70,6 +88,7 @@ const CustomerInfoFields = ({
         <label className="text-sm font-medium">Nome do Cliente</label>
         <Input
           required
+          ref={nameRef}
           value={customerName}
           onChange={handleNameChange}
           placeholder="Nome completo"
@@ -98,6 +117,7 @@ const CustomerInfoFields = ({
           <label className="text-sm font-medium">E-mail</label>
           <Input
             type="email"
+            ref={emailRef}
             value={email}
             onChange={handleEmailChange}
             placeholder="email@exemplo.com"

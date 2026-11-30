@@ -1,6 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate, useParams } from "react-router-dom";
@@ -167,8 +167,18 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
     }
   };
 
+  const observationsRef = useRef<HTMLTextAreaElement>(null);
+
   const handleObservationsChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const el = e.target;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
     setObservations(e.target.value.toUpperCase());
+    requestAnimationFrame(() => {
+      if (observationsRef.current) {
+        observationsRef.current.setSelectionRange(start, end);
+      }
+    });
   };
 
   return (
@@ -207,6 +217,7 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
             <Textarea
               value={observations}
               onChange={handleObservationsChange}
+              ref={observationsRef}
               placeholder="Informações adicionais"
               className="resize-none"
             />
