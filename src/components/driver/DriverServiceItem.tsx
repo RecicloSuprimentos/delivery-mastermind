@@ -150,11 +150,12 @@ export const DriverServiceItem = ({
         description: `Indo para ${service.customer_name}.`,
       });
       onUpdated();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Tente novamente.";
       toast({
         variant: "destructive",
         title: "Erro",
-        description: err?.message || "Tente novamente.",
+        description: message,
       });
     } finally {
       setIsStarting(false);
@@ -170,7 +171,8 @@ export const DriverServiceItem = ({
   const template = parseCompletionTemplate(service.completion_template);
   const suggestedPaymentName = getPaymentMethodName(
     template?.payment_method_id,
-    paymentMethods
+    paymentMethods,
+    template?.action
   );
 
   return (

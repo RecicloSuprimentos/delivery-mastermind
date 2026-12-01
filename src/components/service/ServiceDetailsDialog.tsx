@@ -39,7 +39,8 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
   const templateMeta = parsedTemplate ? COMPLETION_ACTIONS[parsedTemplate.action] : null;
   const suggestedPaymentName = getPaymentMethodName(
     parsedTemplate?.payment_method_id,
-    paymentMethods
+    paymentMethods,
+    parsedTemplate?.action
   );
 
   const isCollection = service.type === "coleta";

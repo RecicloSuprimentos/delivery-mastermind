@@ -1,12 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowLeftRight,
-  Check,
-  CheckCircle2,
-  CreditCard,
-  Package,
-  Zap,
-} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,6 +16,7 @@ import type {
 import {
   COMPLETION_ACTIONS,
   COMPLETION_ACTION_LIST,
+  buildPaymentOptionsForAction,
   isTemplateActionCompatible,
 } from "@/utils/completionTemplate";
 
@@ -33,51 +26,37 @@ interface CompletionTemplateSelectorProps {
   onChange: (value: CompletionTemplate | null) => void;
 }
 
-interface ActionTheme {
-  Icon: typeof CheckCircle2;
-  subtitle: string;
-  activeCard: string;
-  activeIcon: string;
-  panelBorder: string;
-}
-
-const ACTION_THEMES: Record<CompletionTemplateAction, ActionTheme> = {
+const STATUS_TILE_STYLE: Record<
+  CompletionTemplateAction,
+  { accentBar: string; activeBg: string; hint: string }
+> = {
   somente_entregar: {
-    Icon: CheckCircle2,
-    subtitle: "Já pago (PIX / boleto)",
-    activeCard:
-      "border-vibe-done bg-vibe-done/10 ring-2 ring-vibe-done/30 text-slate-900",
-    activeIcon: "bg-vibe-done text-white",
-    panelBorder: "border-vibe-done/40 bg-vibe-done/5",
+    accentBar: "border-l-[#00C875]",
+    activeBg: "bg-[#00C875] border-[#00C875] text-white",
+    hint: "Já pago",
   },
   troca: {
-    Icon: ArrowLeftRight,
-    subtitle: "Deixar e retirar",
-    activeCard:
-      "border-vibe-purple bg-vibe-purple/10 ring-2 ring-vibe-purple/30 text-slate-900",
-    activeIcon: "bg-vibe-purple text-white",
-    panelBorder: "border-vibe-purple/40 bg-vibe-purple/5",
+    accentBar: "border-l-[#A25DDC]",
+    activeBg: "bg-[#A25DDC] border-[#A25DDC] text-white",
+    hint: "Deixar e retirar",
   },
   entrega_receber: {
-    Icon: CreditCard,
-    subtitle: "Cobrar na entrega",
-    activeCard:
-      "border-vibe-working bg-vibe-working/15 ring-2 ring-vibe-working/30 text-slate-900",
-    activeIcon: "bg-vibe-working text-white",
-    panelBorder: "border-vibe-working/50 bg-vibe-working/5",
+    accentBar: "border-l-[#FDAB3D]",
+    activeBg: "bg-[#FDAB3D] border-[#FDAB3D] text-white",
+    hint: "Cobrar na entrega",
   },
   recolher_itens: {
-    Icon: Package,
-    subtitle: "Descrever itens da coleta",
-    activeCard:
-      "border-vibe-blue bg-vibe-blue/10 ring-2 ring-vibe-blue/30 text-slate-900",
-    activeIcon: "bg-vibe-blue text-white",
-    panelBorder: "border-vibe-blue/40 bg-vibe-blue/5",
+    accentBar: "border-l-[#579BFC]",
+    activeBg: "bg-[#579BFC] border-[#579BFC] text-white",
+    hint: "Descrever itens",
   },
 };
 
+const INPUT_CLASS =
+  "h-9 rounded-[4px] border-[#C3C6D4] bg-white text-[#323338] placeholder:text-[#676879]/70 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-[#0073EA]";
+
 /**
- * Seletor visual de ação rápida de conclusão estilo monday.com Vibe.
+ * Seletor de ação de conclusão no estilo Status Labels do Vibe (monday.com).
  */
 export const CompletionTemplateSelector = ({
   serviceType,
@@ -105,19 +84,30 @@ export const CompletionTemplateSelector = ({
     isTemplateActionCompatible(meta.value, serviceType)
   );
 
+  const paymentOptions = buildPaymentOptionsForAction(
+    paymentMethods,
+    value?.action
+  );
+
   const handleToggleAction = (action: CompletionTemplateAction) => {
     if (value?.action === action) {
       onChange(null);
       return;
     }
 
+    // Se havia selecionado mensalista/site/boleto antes e trocou para "troca", limpa se incompatível
+    const nextActionOptions = buildPaymentOptionsForAction(paymentMethods, action);
+    const preservedPaymentId =
+      (action === "troca" || action === "entrega_receber") &&
+      value?.payment_method_id &&
+      nextActionOptions.some((o) => o.matchIds.includes(value.payment_method_id!))
+        ? value.payment_method_id
+        : null;
+
     onChange({
       action,
       swap_note: action === "troca" ? value?.swap_note || "" : null,
-      payment_method_id:
-        action === "troca" || action === "entrega_receber"
-          ? value?.payment_method_id || null
-          : null,
+      payment_method_id: preservedPaymentId,
       payment_note:
         action === "somente_entregar" || action === "troca" || action === "entrega_receber"
           ? value?.payment_note || ""
@@ -132,56 +122,53 @@ export const CompletionTemplateSelector = ({
   };
 
   const renderPaymentSelector = (required: boolean) => {
-    if (paymentMethods.length === 0) {
+    if (paymentOptions.length === 0) {
       return (
-        <p className="text-xs text-[#b86d00] bg-vibe-working/15 rounded-lg px-2.5 py-2">
-          Cadastre formas de pagamento ativas em Configurações.
+        <p className="text-xs text-[#B86D00]">
+          Nenhuma forma de pagamento disponível em Configurações.
         </p>
       );
     }
 
-    // Até 8 métodos: chips de 1 clique; acima disso: Select para manter a tela limpa
-    if (paymentMethods.length <= 8) {
+    if (paymentOptions.length <= 8) {
       return (
         <div className="flex flex-wrap gap-1.5">
           {!required && (
             <button
               type="button"
               onClick={() => updateField({ payment_method_id: null })}
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold border transition-all ${
+              className={`h-8 px-3 rounded-[4px] text-xs font-medium border transition-colors ${
                 !value?.payment_method_id
-                  ? "bg-slate-800 text-white border-slate-800 shadow-sm"
-                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                  ? "bg-[#323338] border-[#323338] text-white"
+                  : "bg-white border-[#C3C6D4] text-[#323338] hover:bg-[#E6E9EF]"
               }`}
             >
               Sem cobrança
             </button>
           )}
 
-          {paymentMethods.map((method) => {
-            const active = value?.payment_method_id === method.id;
-            const activePillClass =
-              value?.action === "troca"
-                ? "bg-vibe-purple text-white border-vibe-purple shadow-sm"
-                : "bg-vibe-working text-white border-vibe-working shadow-sm";
+          {paymentOptions.map((option) => {
+            const active =
+              !!value?.payment_method_id &&
+              option.matchIds.includes(value.payment_method_id);
 
             return (
               <button
-                key={method.id}
+                key={option.key}
                 type="button"
                 onClick={() =>
                   updateField({
-                    payment_method_id: !required && active ? null : method.id,
+                    payment_method_id:
+                      !required && active ? null : option.primaryId,
                   })
                 }
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition-all ${
+                className={`h-8 px-3 rounded-[4px] text-xs font-medium border transition-colors ${
                   active
-                    ? activePillClass
-                    : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+                    ? "bg-[#0073EA] border-[#0073EA] text-white"
+                    : "bg-white border-[#C3C6D4] text-[#323338] hover:bg-[#E6E9EF]"
                 }`}
               >
-                {active && <Check className="h-3 w-3 stroke-[3]" />}
-                <span>{method.name}</span>
+                {option.label}
               </button>
             );
           })}
@@ -189,21 +176,26 @@ export const CompletionTemplateSelector = ({
       );
     }
 
+    const matchedOption = paymentOptions.find(
+      (o) =>
+        value?.payment_method_id && o.matchIds.includes(value.payment_method_id)
+    );
+
     return (
       <Select
-        value={value?.payment_method_id || (required ? "" : "none")}
+        value={matchedOption?.primaryId || (required ? "" : "none")}
         onValueChange={(v) =>
           updateField({ payment_method_id: v === "none" ? null : v })
         }
       >
-        <SelectTrigger className="bg-white">
-          <SelectValue placeholder="Selecione a forma..." />
+        <SelectTrigger className="h-9 rounded-[4px] border-[#C3C6D4] bg-white text-[#323338]">
+          <SelectValue placeholder="Selecione..." />
         </SelectTrigger>
         <SelectContent className="bg-white">
           {!required && <SelectItem value="none">Sem cobrança</SelectItem>}
-          {paymentMethods.map((method) => (
-            <SelectItem key={method.id} value={method.id}>
-              {method.name}
+          {paymentOptions.map((option) => (
+            <SelectItem key={option.key} value={option.primaryId}>
+              {option.label}
             </SelectItem>
           ))}
         </SelectContent>
@@ -211,44 +203,32 @@ export const CompletionTemplateSelector = ({
     );
   };
 
-  const activeTheme = value?.action ? ACTION_THEMES[value.action] : null;
-
   return (
-    <div className="rounded-xl bg-vibe-bg/80 border border-slate-200/80 p-3.5 space-y-3">
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-          <Zap className="h-3.5 w-3.5 text-vibe-working" />
-          <span>4. Ação de Conclusão</span>
-        </div>
-        {value ? (
+        <label className="text-[13px] font-medium text-[#323338]">
+          Ação de conclusão
+        </label>
+        {value && (
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline underline-offset-2"
+            className="text-xs font-medium text-[#0073EA] hover:underline"
           >
-            Usar padrão livre
+            Limpar
           </button>
-        ) : (
-          <span className="text-[11px] text-slate-500">Opcional (1 clique)</span>
         )}
       </div>
 
       {!serviceType ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 p-4 text-center text-xs text-slate-500">
-          Selecione <strong>Entrega</strong> ou <strong>Coleta</strong> para escolher uma ação rápida para o agente.
+        <div className="rounded-[4px] border border-dashed border-[#C3C6D4] bg-white px-3 py-4 text-center text-xs text-[#676879]">
+          Selecione <strong>Entrega</strong> ou <strong>Coleta</strong> para definir a ação do agente.
         </div>
       ) : (
         <>
-          <div
-            className={`grid gap-2 ${
-              availableActions.length > 1
-                ? "grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3"
-                : "grid-cols-1"
-            }`}
-          >
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
             {availableActions.map((meta) => {
-              const theme = ACTION_THEMES[meta.value];
-              const Icon = theme.Icon;
+              const tile = STATUS_TILE_STYLE[meta.value];
               const selected = value?.action === meta.value;
 
               return (
@@ -256,131 +236,116 @@ export const CompletionTemplateSelector = ({
                   key={meta.value}
                   type="button"
                   onClick={() => handleToggleAction(meta.value)}
-                  className={`flex items-center sm:flex-col sm:items-start lg:flex-row lg:items-center xl:flex-col xl:items-start gap-2.5 rounded-xl border-2 p-2.5 text-left transition-all duration-150 ${
+                  className={`flex items-center justify-between gap-2 h-10 px-3 rounded-[4px] border text-left transition-colors ${
                     selected
-                      ? theme.activeCard
-                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+                      ? tile.activeBg
+                      : `bg-white border-[#C3C6D4] border-l-4 ${tile.accentBar} text-[#323338] hover:bg-[#ECEEF5]`
                   }`}
                 >
-                  <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                      selected
-                        ? theme.activeIcon
-                        : "bg-slate-100 text-slate-600"
+                  <span className="text-[13px] font-semibold truncate">
+                    {meta.shortLabel}
+                  </span>
+                  <span
+                    className={`text-xs shrink-0 ${
+                      selected ? "text-white/90" : "text-[#676879]"
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 leading-tight">
-                      {meta.shortLabel}
-                    </div>
-                    <div className="text-[11px] text-slate-500 leading-tight mt-0.5">
-                      {theme.subtitle}
-                    </div>
-                  </div>
+                    {tile.hint}
+                  </span>
                 </button>
               );
             })}
           </div>
 
-          {value && activeTheme && (
-            <div
-              className={`rounded-xl border p-3 space-y-2.5 transition-colors ${activeTheme.panelBorder}`}
-            >
-              <p className="text-xs text-slate-600 leading-relaxed">
+          {value && (
+            <div className="rounded-[4px] border border-[#D0D4E4] bg-white p-3 space-y-3">
+              <p className="text-xs text-[#676879]">
                 {COMPLETION_ACTIONS[value.action].description}
               </p>
 
               {value.action === "somente_entregar" && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Detalhe do pagamento antecipado (opcional)
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#323338]">
+                    Detalhe do pagamento antecipado
                   </label>
                   <Input
                     value={value.payment_note || ""}
                     onChange={(e) => updateField({ payment_note: e.target.value })}
                     placeholder="Ex: Já pago por PIX ou link"
-                    className="bg-white border-slate-200"
+                    className={INPUT_CLASS}
                   />
                 </div>
               )}
 
               {value.action === "troca" && (
-                <div className="space-y-2.5">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#323338]">
                       O que retirar na troca
                     </label>
                     <Input
                       value={value.swap_note || ""}
                       onChange={(e) => updateField({ swap_note: e.target.value })}
                       placeholder="Ex: Retirar 2 toners vazios HP 664"
-                      className="bg-white border-slate-200"
+                      className={INPUT_CLASS}
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700">
+                    <label className="block text-xs font-medium text-[#323338]">
                       Pagamento de diferença (opcional)
                     </label>
                     {renderPaymentSelector(false)}
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Observação de cobrança (opcional)
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#323338]">
+                      Observação de pagamento
                     </label>
                     <Input
                       value={value.payment_note || ""}
                       onChange={(e) => updateField({ payment_note: e.target.value })}
-                      placeholder="Ex: Cobrar diferença de R$ 15,00"
-                      className="bg-white border-slate-200"
+                      placeholder="Ex: Cobrar diferença R$ 15,00"
+                      className={INPUT_CLASS}
                     />
                   </div>
                 </div>
               )}
 
               {value.action === "entrega_receber" && (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Forma de pagamento sugerida *
+                    <label className="block text-xs font-medium text-[#323338]">
+                      Forma de pagamento sugerida <span className="text-[#E2445C]">*</span>
                     </label>
                     {renderPaymentSelector(true)}
-                    <p className="text-[11px] text-slate-500">
-                      Virá marcada para o agente, que pode trocar na entrega se o cliente pagar de outra forma.
-                    </p>
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Observação de pagamento (opcional)
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#323338]">
+                      Observação de pagamento
                     </label>
                     <Input
                       value={value.payment_note || ""}
                       onChange={(e) => updateField({ payment_note: e.target.value })}
                       placeholder="Ex: Levar maquininha / troco para R$ 100"
-                      className="bg-white border-slate-200"
+                      className={INPUT_CLASS}
                     />
                   </div>
                 </div>
               )}
 
               {value.action === "recolher_itens" && (
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Itens a coletar *
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#323338]">
+                    Itens a coletar <span className="text-[#E2445C]">*</span>
                   </label>
                   <Input
                     value={value.collected_items || ""}
                     onChange={(e) => updateField({ collected_items: e.target.value })}
                     placeholder="Ex: 3 caixas de arquivo, 1 impressora HP"
-                    className="bg-white border-slate-200"
+                    className={INPUT_CLASS}
                   />
-                  <p className="text-[11px] text-slate-500">
-                    Pré-preencherá o formulário do agente para conferência ou edição.
-                  </p>
                 </div>
               )}
             </div>

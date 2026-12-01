@@ -49,7 +49,8 @@ export const DriverDeliveryForm = ({
 
   const suggestedPaymentName = getPaymentMethodName(
     template?.payment_method_id,
-    paymentMethods
+    paymentMethods,
+    action
   );
 
   // Só pré-seleciona se o método sugerido existir entre os métodos ativos

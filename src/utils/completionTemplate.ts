@@ -141,13 +141,90 @@ export function sanitizeCompletionTemplate(
   }
 }
 
+export interface SelectablePaymentOption {
+  key: string;
+  label: string;
+  primaryId: string;
+  matchIds: string[];
+}
+
+const SWAP_EXCLUDED_METHODS = new Set(["mensalista", "site", "boleto"]);
+
+function normalizePaymentLabel(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Monta as opções de pagamento para o seletor de acordo com a ação.
+ * Na ação "troca", remove mensalista/site/boleto e unifica crédito/débito em "CARTÃO".
+ */
+export function buildPaymentOptionsForAction(
+  paymentMethods: PaymentMethodOption[],
+  action: CompletionTemplateAction | null | undefined
+): SelectablePaymentOption[] {
+  if (action !== "troca") {
+    return paymentMethods.map((m) => ({
+      key: m.id,
+      label: m.name,
+      primaryId: m.id,
+      matchIds: [m.id],
+    }));
+  }
+
+  const options: SelectablePaymentOption[] = [];
+  const cardMatchIds: string[] = [];
+  let cardPrimaryId: string | null = null;
+
+  for (const method of paymentMethods) {
+    const normalized = normalizePaymentLabel(method.name);
+    if (SWAP_EXCLUDED_METHODS.has(normalized)) continue;
+
+    if (normalized.includes("cartao")) {
+      cardMatchIds.push(method.id);
+      if (!cardPrimaryId || normalized.includes("credito")) {
+        cardPrimaryId = method.id;
+      }
+      continue;
+    }
+
+    options.push({
+      key: method.id,
+      label: method.name,
+      primaryId: method.id,
+      matchIds: [method.id],
+    });
+  }
+
+  if (cardPrimaryId) {
+    options.push({
+      key: "cartao_unificado",
+      label: "CARTÃO",
+      primaryId: cardPrimaryId,
+      matchIds: cardMatchIds,
+    });
+  }
+
+  return options.sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+}
+
 /**
  * Resolve o nome de exibição do método de pagamento sugerido no template.
  */
 export function getPaymentMethodName(
   paymentMethodId: string | null | undefined,
-  paymentMethods: PaymentMethodOption[]
+  paymentMethods: PaymentMethodOption[],
+  action?: CompletionTemplateAction | null
 ): string | null {
   if (!paymentMethodId) return null;
-  return paymentMethods.find((m) => m.id === paymentMethodId)?.name ?? null;
+  const found = paymentMethods.find((m) => m.id === paymentMethodId);
+  if (!found) return null;
+
+  if (action === "troca" && normalizePaymentLabel(found.name).includes("cartao")) {
+    return "CARTÃO";
+  }
+  return found.name;
 }

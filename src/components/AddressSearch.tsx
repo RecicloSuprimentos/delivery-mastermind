@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { CheckCircle2, MapPin } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
 interface Location {
@@ -76,22 +76,22 @@ const AddressSearch = ({
         type="text"
         value={value}
         onChange={handleInputChange}
-        placeholder="Digite rua, número e selecione na lista..."
-        className={`bg-white pr-10 ${
+        placeholder="Digite o endereço e selecione na lista..."
+        className={`h-9 rounded-[4px] bg-white pr-9 text-[#323338] placeholder:text-[#676879]/70 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-[#0073EA] ${
           hasLocation
-            ? "border-vibe-done/60 focus-visible:ring-vibe-done"
+            ? "border-[#00C875]"
             : value.trim().length > 0
-            ? "border-vibe-working/70 focus-visible:ring-vibe-working"
-            : "border-slate-200 focus-visible:ring-vibe-blue"
+            ? "border-[#FDAB3D]"
+            : "border-[#C3C6D4]"
         }`}
       />
-      <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
+      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
         {hasLocation ? (
-          <CheckCircle2 className="h-4 w-4 text-vibe-done" />
+          <Check className="h-4 w-4 text-[#00C875]" />
         ) : (
           <MapPin
             className={`h-4 w-4 ${
-              value.trim().length > 0 ? "text-vibe-working" : "text-slate-400"
+              value.trim().length > 0 ? "text-[#FDAB3D]" : "text-[#676879]"
             }`}
           />
         )}

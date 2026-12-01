@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import { FileText } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
@@ -242,78 +240,73 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
   };
 
   return (
-    <Card className="w-full max-w-4xl mx-auto bg-white border-0 shadow-2xl rounded-xl">
+    <div className="w-full max-w-4xl mx-auto bg-white border border-[#D0D4E4] rounded-lg overflow-hidden">
       <ServiceCardHeader
         onClose={onClose}
         isEditing={!!id}
-        serviceType={serviceType}
         serviceId={serviceId}
       />
 
       <form onSubmit={handleSubmit}>
-        <CardContent className="p-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Coluna Esquerda: O quê, Quem e Onde */}
-            <div className="lg:col-span-7 space-y-4">
-              <ServiceTypeSelector
-                value={serviceType}
-                onChange={handleServiceTypeChange}
-              />
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* Coluna principal (branca) */}
+          <div className="lg:col-span-7 p-6 space-y-4 bg-white">
+            <ServiceTypeSelector
+              value={serviceType}
+              onChange={handleServiceTypeChange}
+            />
 
-              <CustomerInfoFields
-                customerName={customerName}
-                onCustomerNameChange={setCustomerName}
-                phone={phone}
-                onPhoneChange={setPhone}
-                email={email}
-                onEmailChange={setEmail}
-              />
+            <CustomerInfoFields
+              customerName={customerName}
+              onCustomerNameChange={setCustomerName}
+              phone={phone}
+              onPhoneChange={setPhone}
+              email={email}
+              onEmailChange={setEmail}
+            />
 
-              <AddressFields
-                address={address}
-                onAddressChange={setAddress}
-                location={location}
-                onLocationSelect={setLocation}
-                complement={complement}
-                onComplementChange={setComplement}
-                timeWindow={timeWindow}
-                onTimeWindowChange={setTimeWindow}
-              />
-            </div>
+            <AddressFields
+              address={address}
+              onAddressChange={setAddress}
+              location={location}
+              onLocationSelect={setLocation}
+              complement={complement}
+              onComplementChange={setComplement}
+              timeWindow={timeWindow}
+              onTimeWindowChange={setTimeWindow}
+            />
+          </div>
 
-            {/* Coluna Direita: Como concluir & Observações */}
-            <div className="lg:col-span-5 space-y-4">
-              <CompletionTemplateSelector
-                serviceType={serviceType}
-                value={completionTemplate}
-                onChange={setCompletionTemplate}
-              />
+          {/* Painel lateral Vibe (#F6F7FB) */}
+          <div className="lg:col-span-5 p-6 space-y-4 bg-[#F6F7FB] border-t lg:border-t-0 lg:border-l border-[#E6E9EF]">
+            <CompletionTemplateSelector
+              serviceType={serviceType}
+              value={completionTemplate}
+              onChange={setCompletionTemplate}
+            />
 
-              <div className="rounded-xl bg-vibe-bg/80 border border-slate-200/80 p-3.5 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <FileText className="h-3.5 w-3.5 text-vibe-purple" />
-                  <span>5. Observações para a Rota</span>
-                </div>
-                <Textarea
-                  value={observations}
-                  onChange={(e) => setObservations(e.target.value)}
-                  placeholder="Ex: Procurar João na portaria, interfone 302..."
-                  rows={3}
-                  className="bg-white border-slate-200 resize-none focus-visible:ring-vibe-blue"
-                />
-              </div>
+            <div className="space-y-1.5 pt-3 border-t border-[#E6E9EF]">
+              <label className="block text-[13px] font-medium text-[#323338]">
+                Observações
+              </label>
+              <Textarea
+                value={observations}
+                onChange={(e) => setObservations(e.target.value)}
+                placeholder="Ex: Procurar João na portaria, interfone 302..."
+                rows={3}
+                className="rounded-[4px] border-[#C3C6D4] bg-white text-[#323338] placeholder:text-[#676879]/70 resize-none focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-[#0073EA]"
+              />
             </div>
           </div>
-        </CardContent>
+        </div>
 
         <ServiceFormActions
           onClose={onClose}
           isEditing={!!id}
           isSubmitting={isSubmitting}
-          serviceType={serviceType}
         />
       </form>
-    </Card>
+    </div>
   );
 };
 
