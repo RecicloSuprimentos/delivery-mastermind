@@ -207,12 +207,20 @@ export interface SelectablePaymentOption {
 }
 
 const SWAP_EXCLUDED_METHODS = new Set(["mensalista", "site", "boleto"]);
-const RECEIVE_EXCLUDED_METHODS = new Set(["pix"]);
+const RECEIVE_EXCLUDED_METHODS = new Set([
+  "pix",
+  "boleto",
+  "garantia/reparo",
+  "mensalista",
+  "site",
+]);
 
 function normalizePaymentLabel(name: string): string {
   return name
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s*\/\s*/g, "/")
+    .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
@@ -220,7 +228,7 @@ function normalizePaymentLabel(name: string): string {
 /**
  * Monta as opções de pagamento para o seletor de acordo com a ação:
  * - "troca": remove mensalista/site/boleto e unifica cartão crédito/débito em "CARTÃO"
- * - "entrega_receber": oculta PIX e unifica cartão crédito/débito em "CARTÃO"
+ * - "entrega_receber": oculta PIX/boleto/garantia-reparo/mensalista/site e unifica cartão crédito/débito em "CARTÃO"
  */
 export function buildPaymentOptionsForAction(
   paymentMethods: PaymentMethodOption[],
@@ -303,7 +311,7 @@ function formatPaymentPhrase(
   if (action === "entrega_receber") {
     if (norm === "dinheiro") return "Receber em Dinheiro";
     if (norm === "cartao") return "Receber no Cartão";
-    if (norm === "garantia / reparo") return "Garantia / Reparo";
+    if (norm === "garantia/reparo") return "Garantia / Reparo";
     if (norm === "pix") return "Receber no Pix";
     return `Receber via ${methodName}`;
   }
@@ -311,7 +319,7 @@ function formatPaymentPhrase(
   if (norm === "dinheiro") return "Diferença em Dinheiro";
   if (norm === "cartao") return "Diferença no Cartão";
   if (norm === "pix") return "Diferença no Pix";
-  if (norm === "garantia / reparo") return "Garantia / Reparo";
+  if (norm === "garantia/reparo") return "Garantia / Reparo";
   return `Diferença: ${methodName}`;
 }
 
