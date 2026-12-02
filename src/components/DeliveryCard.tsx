@@ -144,12 +144,13 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
   }, [id, completionTemplate, paymentMethods, observations]);
 
   const applyTemplateChange = (nextTemplate: CompletionTemplate | null) => {
-    setCompletionTemplate(nextTemplate);
+    const prevPrefix = autoPrefixRef.current;
     const nextPrefix = buildObservationPrefix(nextTemplate, paymentMethods);
-    setObservations((currentObs) =>
-      syncObservationsWithPrefix(currentObs, autoPrefixRef.current, nextPrefix)
-    );
     autoPrefixRef.current = nextPrefix;
+    setCompletionTemplate(nextTemplate);
+    setObservations((currentObs) =>
+      syncObservationsWithPrefix(currentObs, prevPrefix, nextPrefix)
+    );
   };
 
   const handleServiceTypeChange = (nextType: "coleta" | "entrega") => {
