@@ -45,6 +45,7 @@ import { DriverFailureForm } from "./DriverFailureForm";
 import { useToast } from "@/hooks/use-toast";
 import {
   getPaymentMethodName,
+  getPrepaidMethodMeta,
   parseCompletionTemplate,
 } from "@/utils/completionTemplate";
 
@@ -174,6 +175,8 @@ export const DriverServiceItem = ({
     paymentMethods,
     template?.action
   );
+  const prepaidMeta = getPrepaidMethodMeta(template?.prepaid_method);
+  const prepaidDisplay = prepaidMeta?.summaryText || template?.payment_note || null;
 
   return (
     <>
@@ -280,9 +283,9 @@ export const DriverServiceItem = ({
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <span className="font-semibold">Já pago — somente entregar</span>
-                    {template.payment_note && (
+                    {prepaidDisplay && (
                       <span className="block text-xs text-emerald-800 mt-0.5">
-                        {template.payment_note}
+                        {prepaidDisplay}
                       </span>
                     )}
                   </div>

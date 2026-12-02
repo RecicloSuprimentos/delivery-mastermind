@@ -8,6 +8,7 @@ import type { PaymentMethodOption } from "@/types/driver";
 import {
   COMPLETION_ACTIONS,
   getPaymentMethodName,
+  getPrepaidMethodMeta,
   parseCompletionTemplate,
 } from "@/utils/completionTemplate";
 import { format } from "date-fns";
@@ -42,6 +43,9 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
     paymentMethods,
     parsedTemplate?.action
   );
+  const prepaidMeta = getPrepaidMethodMeta(parsedTemplate?.prepaid_method);
+  const prepaidDisplay =
+    prepaidMeta?.summaryText || parsedTemplate?.payment_note || null;
 
   const isCollection = service.type === "coleta";
   const bgColor = isCollection ? "bg-[#F2FCE2]" : "bg-[#D3E4FD]";
@@ -141,10 +145,10 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
                     <span className="font-medium">{suggestedPaymentName}</span>
                   </div>
                 )}
-                {parsedTemplate.payment_note && (
+                {prepaidDisplay && (
                   <div>
                     <span className="text-slate-500">Detalhe pagamento: </span>
-                    <span>{parsedTemplate.payment_note}</span>
+                    <span className="font-medium">{prepaidDisplay}</span>
                   </div>
                 )}
                 {parsedTemplate.collected_items && (

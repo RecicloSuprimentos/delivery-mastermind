@@ -2,6 +2,7 @@ import type {
   CompletionTemplate,
   CompletionTemplateAction,
   PaymentMethodOption,
+  PrepaidMethodKey,
 } from "@/types/driver";
 
 export interface CompletionActionMeta {
@@ -13,12 +14,69 @@ export interface CompletionActionMeta {
   confirmButtonLabel: string;
 }
 
+export interface PrepaidMethodOption {
+  key: PrepaidMethodKey;
+  label: string;
+  observationLine: string;
+  summaryText: string;
+}
+
+export const PREPAID_METHOD_OPTIONS: PrepaidMethodOption[] = [
+  {
+    key: "pix",
+    label: "PIX",
+    observationLine: "Somente Entregar - Pago no Pix",
+    summaryText: "Pago no Pix",
+  },
+  {
+    key: "link_cartao",
+    label: "Link de cartão",
+    observationLine: "Somente Entregar - Pago por link",
+    summaryText: "Pago por link",
+  },
+  {
+    key: "boleto",
+    label: "Boleto",
+    observationLine: "Somente Entregar - Pago no boleto",
+    summaryText: "Pago no boleto",
+  },
+  {
+    key: "garantia_reparo",
+    label: "Garantia / Reparo",
+    observationLine: "Somente Entregar - Garantia / Reparo",
+    summaryText: "Garantia / Reparo",
+  },
+  {
+    key: "mensalista",
+    label: "Mensalista",
+    observationLine: "Somente Entregar - Mensalista",
+    summaryText: "Mensalista",
+  },
+  {
+    key: "site",
+    label: "Site",
+    observationLine: "Somente Entregar - Pago pelo site",
+    summaryText: "Pago pelo site",
+  },
+];
+
+const VALID_PREPAID_KEYS = new Set<string>(
+  PREPAID_METHOD_OPTIONS.map((opt) => opt.key)
+);
+
+export function getPrepaidMethodMeta(
+  key: PrepaidMethodKey | string | null | undefined
+): PrepaidMethodOption | null {
+  if (!key) return null;
+  return PREPAID_METHOD_OPTIONS.find((opt) => opt.key === key) ?? null;
+}
+
 export const COMPLETION_ACTIONS: Record<CompletionTemplateAction, CompletionActionMeta> = {
   somente_entregar: {
     value: "somente_entregar",
     label: "Somente Entregar (já pago)",
     shortLabel: "Somente Entregar",
-    description: "Pago antecipado (PIX, boleto, link). O agente não precisa cobrar na entrega.",
+    description: "Pago antecipado. O agente não precisa cobrar pagamento na entrega.",
     allowedFor: ["entrega"],
     confirmButtonLabel: "Confirmar entrega",
   },
@@ -82,8 +140,14 @@ export function parseCompletionTemplate(raw: unknown): CompletionTemplate | null
     return null;
   }
 
+  const prepaidMethod =
+    typeof obj.prepaid_method === "string" && VALID_PREPAID_KEYS.has(obj.prepaid_method)
+      ? (obj.prepaid_method as PrepaidMethodKey)
+      : null;
+
   return {
     action,
+    prepaid_method: prepaidMethod,
     swap_note: typeof obj.swap_note === "string" ? obj.swap_note : null,
     payment_method_id: typeof obj.payment_method_id === "string" ? obj.payment_method_id : null,
     payment_note: typeof obj.payment_note === "string" ? obj.payment_note : null,
@@ -109,28 +173,22 @@ export function sanitizeCompletionTemplate(
 
   switch (template.action) {
     case "somente_entregar": {
-      const paymentNote = trimOrNull(template.payment_note);
-      return paymentNote
-        ? { action: "somente_entregar", payment_note: paymentNote }
+      return template.prepaid_method
+        ? { action: "somente_entregar", prepaid_method: template.prepaid_method }
         : { action: "somente_entregar" };
     }
     case "troca": {
       const result: CompletionTemplate = { action: "troca" };
       const swapNote = trimOrNull(template.swap_note);
-      const paymentNote = trimOrNull(template.payment_note);
       if (swapNote) result.swap_note = swapNote;
       if (template.payment_method_id) result.payment_method_id = template.payment_method_id;
-      if (paymentNote) result.payment_note = paymentNote;
       return result;
     }
     case "entrega_receber": {
-      const result: CompletionTemplate = {
+      return {
         action: "entrega_receber",
         payment_method_id: template.payment_method_id || null,
       };
-      const paymentNote = trimOrNull(template.payment_note);
-      if (paymentNote) result.payment_note = paymentNote;
-      return result;
     }
     case "recolher_itens": {
       return {
@@ -149,6 +207,7 @@ export interface SelectablePaymentOption {
 }
 
 const SWAP_EXCLUDED_METHODS = new Set(["mensalista", "site", "boleto"]);
+const RECEIVE_EXCLUDED_METHODS = new Set(["pix"]);
 
 function normalizePaymentLabel(name: string): string {
   return name
@@ -159,14 +218,15 @@ function normalizePaymentLabel(name: string): string {
 }
 
 /**
- * Monta as opções de pagamento para o seletor de acordo com a ação.
- * Na ação "troca", remove mensalista/site/boleto e unifica crédito/débito em "CARTÃO".
+ * Monta as opções de pagamento para o seletor de acordo com a ação:
+ * - "troca": remove mensalista/site/boleto e unifica cartão crédito/débito em "CARTÃO"
+ * - "entrega_receber": oculta PIX e unifica cartão crédito/débito em "CARTÃO"
  */
 export function buildPaymentOptionsForAction(
   paymentMethods: PaymentMethodOption[],
   action: CompletionTemplateAction | null | undefined
 ): SelectablePaymentOption[] {
-  if (action !== "troca") {
+  if (action !== "troca" && action !== "entrega_receber") {
     return paymentMethods.map((m) => ({
       key: m.id,
       label: m.name,
@@ -175,13 +235,16 @@ export function buildPaymentOptionsForAction(
     }));
   }
 
+  const excluded =
+    action === "troca" ? SWAP_EXCLUDED_METHODS : RECEIVE_EXCLUDED_METHODS;
+
   const options: SelectablePaymentOption[] = [];
   const cardMatchIds: string[] = [];
   let cardPrimaryId: string | null = null;
 
   for (const method of paymentMethods) {
     const normalized = normalizePaymentLabel(method.name);
-    if (SWAP_EXCLUDED_METHODS.has(normalized)) continue;
+    if (excluded.has(normalized)) continue;
 
     if (normalized.includes("cartao")) {
       cardMatchIds.push(method.id);
@@ -223,8 +286,96 @@ export function getPaymentMethodName(
   const found = paymentMethods.find((m) => m.id === paymentMethodId);
   if (!found) return null;
 
-  if (action === "troca" && normalizePaymentLabel(found.name).includes("cartao")) {
+  if (
+    (action === "troca" || action === "entrega_receber") &&
+    normalizePaymentLabel(found.name).includes("cartao")
+  ) {
     return "CARTÃO";
   }
   return found.name;
+}
+
+function formatPaymentPhrase(
+  action: "entrega_receber" | "troca",
+  methodName: string
+): string {
+  const norm = normalizePaymentLabel(methodName);
+  if (action === "entrega_receber") {
+    if (norm === "dinheiro") return "Receber em Dinheiro";
+    if (norm === "cartao") return "Receber no Cartão";
+    if (norm === "garantia / reparo") return "Garantia / Reparo";
+    if (norm === "pix") return "Receber no Pix";
+    return `Receber via ${methodName}`;
+  }
+
+  if (norm === "dinheiro") return "Diferença em Dinheiro";
+  if (norm === "cartao") return "Diferença no Cartão";
+  if (norm === "pix") return "Diferença no Pix";
+  if (norm === "garantia / reparo") return "Garantia / Reparo";
+  return `Diferença: ${methodName}`;
+}
+
+/**
+ * Gera a linha automática para o início do campo Observações com base no template.
+ */
+export function buildObservationPrefix(
+  template: CompletionTemplate | null,
+  paymentMethods: PaymentMethodOption[]
+): string | null {
+  if (!template) return null;
+
+  switch (template.action) {
+    case "somente_entregar": {
+      const meta = getPrepaidMethodMeta(template.prepaid_method);
+      return meta ? meta.observationLine : "Somente Entregar";
+    }
+    case "entrega_receber": {
+      const methodName = getPaymentMethodName(
+        template.payment_method_id,
+        paymentMethods,
+        "entrega_receber"
+      );
+      if (!methodName) return "Entrega e Receber";
+      return `Entrega e Receber - ${formatPaymentPhrase("entrega_receber", methodName)}`;
+    }
+    case "troca": {
+      const swapNote = template.swap_note?.trim();
+      const methodName = getPaymentMethodName(
+        template.payment_method_id,
+        paymentMethods,
+        "troca"
+      );
+      const parts: string[] = [];
+      if (swapNote) parts.push(`Retirar: ${swapNote}`);
+      if (methodName) parts.push(formatPaymentPhrase("troca", methodName));
+      return parts.length > 0 ? `Troca - ${parts.join(" | ")}` : "Troca";
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Atualiza a primeira linha automática de Observações preservando texto legado/manual ao final.
+ */
+export function syncObservationsWithPrefix(
+  currentObservations: string,
+  prevPrefix: string | null,
+  nextPrefix: string | null
+): string {
+  let body = currentObservations;
+
+  if (prevPrefix) {
+    if (body === prevPrefix) {
+      body = "";
+    } else if (body.startsWith(`${prevPrefix}\n`)) {
+      body = body.slice(prevPrefix.length + 1);
+    }
+  }
+
+  const cleanBody = body.replace(/^\n+/, "");
+  if (!nextPrefix) {
+    return cleanBody;
+  }
+  return cleanBody ? `${nextPrefix}\n${cleanBody}` : nextPrefix;
 }

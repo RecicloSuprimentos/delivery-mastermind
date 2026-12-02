@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { useToast } from "@/hooks/use-toast";
-import type { CompletionTemplate } from "@/types/driver";
+import type { CompletionTemplate, PaymentMethodOption } from "@/types/driver";
 import {
+  buildObservationPrefix,
   isTemplateActionCompatible,
   parseCompletionTemplate,
   sanitizeCompletionTemplate,
+  syncObservationsWithPrefix,
 } from "@/utils/completionTemplate";
 import { validateServiceForm } from "@/utils/serviceValidation";
 import AddressFields from "./AddressFields";
@@ -44,10 +46,30 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
   const [hadInitialTemplate, setHadInitialTemplate] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const autoPrefixRef = useRef<string | null>(null);
+  const editPrefixInitializedRef = useRef(false);
+
   const { toast } = useToast();
   const navigate = useNavigate();
   const { id } = useParams();
   const queryClient = useQueryClient();
+
+  const { data: paymentMethods = [] } = useQuery({
+    queryKey: ["activePaymentMethods"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("payment_methods")
+        .select("id, name")
+        .eq("is_active", true)
+        .order("name");
+
+      if (error) {
+        console.error("Erro ao carregar formas de pagamento:", error);
+        return [] as PaymentMethodOption[];
+      }
+      return (data || []) as PaymentMethodOption[];
+    },
+  });
 
   useEffect(() => {
     const fetchService = async () => {
@@ -69,6 +91,15 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       }
 
       if (data) {
+        const parsedTemplate = parseCompletionTemplate(data.completion_template);
+        let initialObs = data.observations || "";
+        const legacyPaymentNote = parsedTemplate?.payment_note?.trim();
+        if (legacyPaymentNote && !initialObs.includes(legacyPaymentNote)) {
+          initialObs = initialObs
+            ? `${initialObs}\n${legacyPaymentNote}`
+            : legacyPaymentNote;
+        }
+
         setServiceId(data.service_id);
         setAddress(data.address);
         setLocation(
@@ -81,16 +112,45 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
         setEmail(data.email || "");
         setComplement(data.complement || "");
         setTimeWindow(data.time_window || "");
-        setObservations(data.observations || "");
+        setObservations(initialObs);
         setServiceType(data.type);
-        const parsedTemplate = parseCompletionTemplate(data.completion_template);
         setCompletionTemplate(parsedTemplate);
         setHadInitialTemplate(!!parsedTemplate);
+        editPrefixInitializedRef.current = false;
       }
     };
 
     fetchService();
   }, [id, toast]);
+
+  // Ao abrir serviço existente para edição, reconhece o prefixo automático já presente no topo
+  useEffect(() => {
+    if (!id || editPrefixInitializedRef.current || !completionTemplate) return;
+
+    const needsPaymentLookup =
+      completionTemplate.action === "entrega_receber" ||
+      (completionTemplate.action === "troca" && !!completionTemplate.payment_method_id);
+
+    if (needsPaymentLookup && paymentMethods.length === 0) return;
+
+    const expectedPrefix = buildObservationPrefix(completionTemplate, paymentMethods);
+    if (
+      expectedPrefix &&
+      (observations === expectedPrefix || observations.startsWith(`${expectedPrefix}\n`))
+    ) {
+      autoPrefixRef.current = expectedPrefix;
+    }
+    editPrefixInitializedRef.current = true;
+  }, [id, completionTemplate, paymentMethods, observations]);
+
+  const applyTemplateChange = (nextTemplate: CompletionTemplate | null) => {
+    setCompletionTemplate(nextTemplate);
+    const nextPrefix = buildObservationPrefix(nextTemplate, paymentMethods);
+    setObservations((currentObs) =>
+      syncObservationsWithPrefix(currentObs, autoPrefixRef.current, nextPrefix)
+    );
+    autoPrefixRef.current = nextPrefix;
+  };
 
   const handleServiceTypeChange = (nextType: "coleta" | "entrega") => {
     setServiceType(nextType);
@@ -98,7 +158,7 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
       completionTemplate &&
       !isTemplateActionCompatible(completionTemplate.action, nextType)
     ) {
-      setCompletionTemplate(null);
+      applyTemplateChange(null);
     }
   };
 
@@ -282,7 +342,8 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
             <CompletionTemplateSelector
               serviceType={serviceType}
               value={completionTemplate}
-              onChange={setCompletionTemplate}
+              onChange={applyTemplateChange}
+              paymentMethods={paymentMethods}
             />
 
             <div className="space-y-1.5 pt-3 border-t border-[#E6E9EF]">
@@ -292,8 +353,8 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
               <Textarea
                 value={observations}
                 onChange={(e) => setObservations(e.target.value)}
-                placeholder="Ex: Procurar João na portaria, interfone 302..."
-                rows={3}
+                placeholder="Gerado automaticamente pela ação acima. Adicione detalhes extras se precisar..."
+                rows={4}
                 className="rounded-[4px] border-[#C3C6D4] bg-white text-[#323338] placeholder:text-[#676879]/70 resize-none focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:border-[#0073EA]"
               />
             </div>

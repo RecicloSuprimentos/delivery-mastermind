@@ -12,10 +12,12 @@ import type {
   CompletionTemplate,
   CompletionTemplateAction,
   PaymentMethodOption,
+  PrepaidMethodKey,
 } from "@/types/driver";
 import {
   COMPLETION_ACTIONS,
   COMPLETION_ACTION_LIST,
+  PREPAID_METHOD_OPTIONS,
   buildPaymentOptionsForAction,
   isTemplateActionCompatible,
 } from "@/utils/completionTemplate";
@@ -24,6 +26,7 @@ interface CompletionTemplateSelectorProps {
   serviceType: "coleta" | "entrega" | null;
   value: CompletionTemplate | null;
   onChange: (value: CompletionTemplate | null) => void;
+  paymentMethods?: PaymentMethodOption[];
 }
 
 const STATUS_TILE_STYLE: Record<
@@ -62,9 +65,11 @@ export const CompletionTemplateSelector = ({
   serviceType,
   value,
   onChange,
+  paymentMethods: externalPaymentMethods,
 }: CompletionTemplateSelectorProps) => {
-  const { data: paymentMethods = [] } = useQuery({
+  const { data: queriedPaymentMethods = [] } = useQuery({
     queryKey: ["activePaymentMethods"],
+    enabled: !externalPaymentMethods,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("payment_methods")
@@ -79,6 +84,8 @@ export const CompletionTemplateSelector = ({
       return (data || []) as PaymentMethodOption[];
     },
   });
+
+  const paymentMethods = externalPaymentMethods ?? queriedPaymentMethods;
 
   const availableActions = COMPLETION_ACTION_LIST.filter((meta) =>
     isTemplateActionCompatible(meta.value, serviceType)
@@ -95,7 +102,6 @@ export const CompletionTemplateSelector = ({
       return;
     }
 
-    // Se havia selecionado mensalista/site/boleto antes e trocou para "troca", limpa se incompatível
     const nextActionOptions = buildPaymentOptionsForAction(paymentMethods, action);
     const preservedPaymentId =
       (action === "troca" || action === "entrega_receber") &&
@@ -106,12 +112,9 @@ export const CompletionTemplateSelector = ({
 
     onChange({
       action,
+      prepaid_method: action === "somente_entregar" ? value?.prepaid_method || null : null,
       swap_note: action === "troca" ? value?.swap_note || "" : null,
       payment_method_id: preservedPaymentId,
-      payment_note:
-        action === "somente_entregar" || action === "troca" || action === "entrega_receber"
-          ? value?.payment_note || ""
-          : null,
       collected_items: action === "recolher_itens" ? value?.collected_items || "" : null,
     });
   };
@@ -119,6 +122,12 @@ export const CompletionTemplateSelector = ({
   const updateField = (patch: Partial<CompletionTemplate>) => {
     if (!value) return;
     onChange({ ...value, ...patch });
+  };
+
+  const handlePrepaidToggle = (key: PrepaidMethodKey) => {
+    updateField({
+      prepaid_method: value?.prepaid_method === key ? null : key,
+    });
   };
 
   const renderPaymentSelector = (required: boolean) => {
@@ -266,14 +275,27 @@ export const CompletionTemplateSelector = ({
               {value.action === "somente_entregar" && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-medium text-[#323338]">
-                    Detalhe do pagamento antecipado
+                    Forma de pagamento antecipado
                   </label>
-                  <Input
-                    value={value.payment_note || ""}
-                    onChange={(e) => updateField({ payment_note: e.target.value })}
-                    placeholder="Ex: Já pago por PIX ou link"
-                    className={INPUT_CLASS}
-                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {PREPAID_METHOD_OPTIONS.map((opt) => {
+                      const active = value.prepaid_method === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => handlePrepaidToggle(opt.key)}
+                          className={`h-8 px-3 rounded-[4px] text-xs font-medium border transition-colors ${
+                            active
+                              ? "bg-[#00C875] border-[#00C875] text-white"
+                              : "bg-white border-[#C3C6D4] text-[#323338] hover:bg-[#E6E9EF]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -297,41 +319,15 @@ export const CompletionTemplateSelector = ({
                     </label>
                     {renderPaymentSelector(false)}
                   </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-[#323338]">
-                      Observação de pagamento
-                    </label>
-                    <Input
-                      value={value.payment_note || ""}
-                      onChange={(e) => updateField({ payment_note: e.target.value })}
-                      placeholder="Ex: Cobrar diferença R$ 15,00"
-                      className={INPUT_CLASS}
-                    />
-                  </div>
                 </div>
               )}
 
               {value.action === "entrega_receber" && (
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-[#323338]">
-                      Forma de pagamento sugerida <span className="text-[#E2445C]">*</span>
-                    </label>
-                    {renderPaymentSelector(true)}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-[#323338]">
-                      Observação de pagamento
-                    </label>
-                    <Input
-                      value={value.payment_note || ""}
-                      onChange={(e) => updateField({ payment_note: e.target.value })}
-                      placeholder="Ex: Levar maquininha / troco para R$ 100"
-                      className={INPUT_CLASS}
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#323338]">
+                    Forma de pagamento sugerida <span className="text-[#E2445C]">*</span>
+                  </label>
+                  {renderPaymentSelector(true)}
                 </div>
               )}
 

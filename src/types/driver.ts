@@ -4,8 +4,17 @@ export type CompletionTemplateAction =
   | "entrega_receber"
   | "recolher_itens";
 
+export type PrepaidMethodKey =
+  | "pix"
+  | "link_cartao"
+  | "boleto"
+  | "garantia_reparo"
+  | "mensalista"
+  | "site";
+
 export interface CompletionTemplate {
   action: CompletionTemplateAction;
+  prepaid_method?: PrepaidMethodKey | null;
   swap_note?: string | null;
   payment_method_id?: string | null;
   payment_note?: string | null;

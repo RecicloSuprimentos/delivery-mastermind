@@ -18,6 +18,7 @@ import { getBrowserCoordinates } from "@/utils/imageCompression";
 import {
   COMPLETION_ACTIONS,
   getPaymentMethodName,
+  getPrepaidMethodMeta,
   parseCompletionTemplate,
 } from "@/utils/completionTemplate";
 import { PhotoProofPicker } from "./PhotoProofPicker";
@@ -52,6 +53,8 @@ export const DriverDeliveryForm = ({
     paymentMethods,
     action
   );
+  const prepaidMeta = getPrepaidMethodMeta(template?.prepaid_method);
+  const prepaidDisplay = prepaidMeta?.summaryText || template?.payment_note || null;
 
   // Só pré-seleciona se o método sugerido existir entre os métodos ativos
   const initialPaymentId =
@@ -71,8 +74,11 @@ export const DriverDeliveryForm = ({
   const [observations, setObservations] = useState(initialObservations);
   const [photo, setPhoto] = useState<CompressedImageResult | null>(null);
 
+  const selectedMethodName = getPaymentMethodName(paymentMethodId, paymentMethods, action);
   const isUsingSuggestedPayment =
-    !!template?.payment_method_id && paymentMethodId === template.payment_method_id;
+    !!template?.payment_method_id &&
+    (paymentMethodId === template.payment_method_id ||
+      (suggestedPaymentName === "CARTÃO" && selectedMethodName === "CARTÃO"));
 
   const confirmLabel =
     action && COMPLETION_ACTIONS[action]
@@ -155,10 +161,11 @@ export const DriverDeliveryForm = ({
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 flex items-start gap-2.5 text-emerald-950">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
           <div className="space-y-0.5 text-sm">
-            <p className="font-semibold">Já pago — somente entregar</p>
+            <p className="font-semibold">
+              Já pago{prepaidDisplay ? ` — ${prepaidDisplay}` : " — somente entregar"}
+            </p>
             <p className="text-xs text-emerald-800">
-              {template?.payment_note ||
-                "Não é necessário cobrar pagamento. Apenas confirme o recebimento."}
+              Não é necessário cobrar pagamento. Apenas confirme o recebimento.
             </p>
           </div>
         </div>
