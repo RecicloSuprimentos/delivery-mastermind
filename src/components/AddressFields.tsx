@@ -19,9 +19,9 @@ interface AddressFieldsProps {
 }
 
 const TIME_WINDOW_PRESETS = [
-  { label: "Manhã", value: "08:00 às 12:00" },
-  { label: "Tarde", value: "13:00 às 18:00" },
-  { label: "Comercial", value: "08:00 às 18:00" },
+  { label: "Manhã", value: "09:00 às 13:30" },
+  { label: "Tarde", value: "14:00 às 18:30" },
+  { label: "Comercial", value: "09:00 às 18:30" },
 ];
 
 const INPUT_CLASS =
@@ -89,7 +89,7 @@ const AddressFields = ({
             {(inputProps: Record<string, unknown>) => (
               <Input
                 {...inputProps}
-                placeholder="14:00 às 18:00"
+                placeholder="09:00 às 18:30"
                 className={INPUT_CLASS}
               />
             )}
@@ -101,6 +101,7 @@ const AddressFields = ({
                 <button
                   key={preset.value}
                   type="button"
+                  title={preset.value}
                   onClick={() =>
                     onTimeWindowChange(active ? "" : preset.value)
                   }
