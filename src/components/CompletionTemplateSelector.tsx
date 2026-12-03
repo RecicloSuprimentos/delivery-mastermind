@@ -15,6 +15,7 @@ import type {
   PrepaidMethodKey,
 } from "@/types/driver";
 import {
+  COLLECTION_ITEM_PRESETS,
   COMPLETION_ACTIONS,
   COMPLETION_ACTION_LIST,
   PREPAID_METHOD_OPTIONS,
@@ -332,16 +333,49 @@ export const CompletionTemplateSelector = ({
               )}
 
               {value.action === "recolher_itens" && (
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-[#323338]">
-                    Itens a coletar <span className="text-[#E2445C]">*</span>
-                  </label>
-                  <Input
-                    value={value.collected_items || ""}
-                    onChange={(e) => updateField({ collected_items: e.target.value })}
-                    placeholder="Ex: 3 caixas de arquivo, 1 impressora HP"
-                    className={INPUT_CLASS}
-                  />
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#323338]">
+                      Atalhos rápidos
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {COLLECTION_ITEM_PRESETS.map((preset) => {
+                        const active =
+                          (value.collected_items || "").trim().toLowerCase() ===
+                          preset.toLowerCase();
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() =>
+                              updateField({
+                                collected_items: active ? "" : preset,
+                              })
+                            }
+                            className={`h-8 px-3 rounded-[4px] text-xs font-medium border transition-colors ${
+                              active
+                                ? "bg-[#579BFC] border-[#579BFC] text-white"
+                                : "bg-white border-[#C3C6D4] text-[#323338] hover:bg-[#E6E9EF]"
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#323338]">
+                      Itens a coletar <span className="text-[#E2445C]">*</span>
+                    </label>
+                    <Input
+                      value={value.collected_items || ""}
+                      onChange={(e) => updateField({ collected_items: e.target.value })}
+                      placeholder="Ex: 3 caixas de arquivo, 1 impressora HP"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
                 </div>
               )}
             </div>

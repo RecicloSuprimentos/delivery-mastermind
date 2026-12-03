@@ -60,6 +60,13 @@ export const PREPAID_METHOD_OPTIONS: PrepaidMethodOption[] = [
   },
 ];
 
+export const COLLECTION_ITEM_PRESETS = [
+  "01 cartucho",
+  "02 cartuchos",
+  "01 toner",
+  "02 toners",
+] as const;
+
 const VALID_PREPAID_KEYS = new Set<string>(
   PREPAID_METHOD_OPTIONS.map((opt) => opt.key)
 );
@@ -357,6 +364,10 @@ export function buildObservationPrefix(
       if (swapNote) parts.push(`Retirar: ${swapNote}`);
       if (methodName) parts.push(formatPaymentPhrase("troca", methodName));
       return parts.length > 0 ? `Troca - ${parts.join(" | ")}` : "Troca";
+    }
+    case "recolher_itens": {
+      const items = template.collected_items?.trim();
+      return items ? `Recolher ${items}` : "Recolher itens";
     }
     default:
       return null;
