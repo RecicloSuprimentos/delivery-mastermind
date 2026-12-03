@@ -69,6 +69,10 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
     responsibleName?: string;
     paymentMethod?: string;
     collectedItems?: string;
+    paymentChanged?: boolean;
+    expectedPaymentMethod?: string;
+    isPaymentException?: boolean;
+    swapCompleted?: boolean;
   } | undefined;
 
   const failureDetails = service.failure_details as {
@@ -205,9 +209,25 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
               )}
 
               {completionDetails.paymentMethod && (
-                <div className="text-sm text-gray-600">
-                  <span className="text-gray-500">Pagamento: </span>
-                  {completionDetails.paymentMethod}
+                <div className="text-sm text-gray-600 flex flex-wrap items-center gap-2">
+                  <span>
+                    <span className="text-gray-500">Pagamento: </span>
+                    {completionDetails.paymentMethod}
+                  </span>
+                  {completionDetails.paymentChanged && (
+                    <span className="inline-flex items-center rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
+                      Alterado
+                      {completionDetails.expectedPaymentMethod
+                        ? ` (previsto: ${completionDetails.expectedPaymentMethod})`
+                        : ""}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {completionDetails.swapCompleted === false && (
+                <div className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs font-medium text-amber-900">
+                  Troca parcial: item usado não retirado no local
                 </div>
               )}
 

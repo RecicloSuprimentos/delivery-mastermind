@@ -232,6 +232,184 @@ function normalizePaymentLabel(name: string): string {
     .toLowerCase();
 }
 
+export function isCardPaymentMethod(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return normalizePaymentLabel(name).includes("cartao");
+}
+
+const STANDARD_ONSITE_METHODS = new Set([
+  "dinheiro",
+  "cartao credito",
+  "cartao debito",
+]);
+
+export function isStandardOnsitePayment(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return STANDARD_ONSITE_METHODS.has(normalizePaymentLabel(name));
+}
+
+export interface DriverPaymentBuckets {
+  primaryMethods: PaymentMethodOption[];
+  exceptionMethods: PaymentMethodOption[];
+}
+
+/**
+ * Separa formas de pagamento presenciais comuns (Dinheiro, Cartão Crédito/Débito)
+ * das formas de exceção (PIX, Boleto, etc.) para o app do entregador.
+ */
+export function classifyDriverPaymentMethods(
+  paymentMethods: PaymentMethodOption[]
+): DriverPaymentBuckets {
+  const primaryMethods: PaymentMethodOption[] = [];
+  const exceptionMethods: PaymentMethodOption[] = [];
+
+  for (const method of paymentMethods) {
+    if (isStandardOnsitePayment(method.name)) {
+      primaryMethods.push(method);
+    } else {
+      exceptionMethods.push(method);
+    }
+  }
+
+  return { primaryMethods, exceptionMethods };
+}
+
+export interface DeliveryPaymentEvaluation {
+  paymentChanged: boolean;
+  isPaymentException: boolean;
+  expectedPaymentLabel: string | null;
+}
+
+/**
+ * Avalia se a forma de pagamento escolhida pelo entregador diverge do planejado
+ * pelo admin e se caracteriza exceção que exige justificativa em observações.
+ */
+export function evaluateDeliveryPaymentState(
+  template: CompletionTemplate | null,
+  chosenPaymentId: string,
+  paymentMethods: PaymentMethodOption[]
+): DeliveryPaymentEvaluation {
+  if (!template) {
+    return {
+      paymentChanged: false,
+      isPaymentException: false,
+      expectedPaymentLabel: null,
+    };
+  }
+
+  const chosenMethod = paymentMethods.find((m) => m.id === chosenPaymentId) || null;
+
+  if (template.action === "somente_entregar") {
+    if (!chosenPaymentId) {
+      return {
+        paymentChanged: false,
+        isPaymentException: false,
+        expectedPaymentLabel: null,
+      };
+    }
+    const prepaid = getPrepaidMethodMeta(template.prepaid_method);
+    return {
+      paymentChanged: true,
+      isPaymentException: true,
+      expectedPaymentLabel: prepaid ? `Já pago (${prepaid.label})` : "Já pago",
+    };
+  }
+
+  if (template.action === "entrega_receber" || template.action === "troca") {
+    if (!chosenPaymentId) {
+      return {
+        paymentChanged: false,
+        isPaymentException: false,
+        expectedPaymentLabel: getPaymentMethodName(
+          template.payment_method_id,
+          paymentMethods,
+          template.action
+        ),
+      };
+    }
+
+    const expectedLabel = getPaymentMethodName(
+      template.payment_method_id,
+      paymentMethods,
+      template.action
+    );
+
+    if (!template.payment_method_id) {
+      // Em troca sem pagamento previsto, cobrar diferença exige nota se for exceção fora do presencial padrão
+      const paymentChanged = template.action === "troca";
+      const isException =
+        paymentChanged && !!chosenMethod && !isStandardOnsitePayment(chosenMethod.name);
+      return {
+        paymentChanged,
+        isPaymentException: isException,
+        expectedPaymentLabel: paymentChanged ? "Sem cobrança" : null,
+      };
+    }
+
+    const expectedIsCard = expectedLabel === "CARTÃO";
+    const matchesExpected = expectedIsCard
+      ? isCardPaymentMethod(chosenMethod?.name)
+      : chosenPaymentId === template.payment_method_id;
+
+    if (matchesExpected) {
+      return {
+        paymentChanged: false,
+        isPaymentException: false,
+        expectedPaymentLabel: expectedLabel,
+      };
+    }
+
+    // Mudou de forma prevista; se mudou para método não-presencial (ex: PIX), exige justificativa
+    const isException = !!chosenMethod && !isStandardOnsitePayment(chosenMethod.name);
+    return {
+      paymentChanged: true,
+      isPaymentException: isException,
+      expectedPaymentLabel: expectedLabel,
+    };
+  }
+
+  return {
+    paymentChanged: false,
+    isPaymentException: false,
+    expectedPaymentLabel: null,
+  };
+}
+
+/**
+ * Remove a linha automática gerada pelo template do início de `observations`
+ * para evitar exibição duplicada no card/modal do entregador.
+ */
+export function stripObservationPrefix(
+  observations: string | null | undefined,
+  template: CompletionTemplate | null,
+  paymentMethods: PaymentMethodOption[]
+): string {
+  const raw = (observations || "").trim();
+  if (!raw || !template) return raw;
+
+  const lines = raw.split(/\r?\n/);
+  const firstLine = lines[0]?.trim() || "";
+  const expectedPrefix = buildObservationPrefix(template, paymentMethods);
+
+  const actionPrefixes: Record<CompletionTemplateAction, string[]> = {
+    somente_entregar: ["Somente Entregar"],
+    entrega_receber: ["Entrega e Receber"],
+    troca: ["Troca"],
+    recolher_itens: ["Recolher "],
+  };
+
+  const matchesExact = !!expectedPrefix && firstLine === expectedPrefix;
+  const matchesActionLine = (actionPrefixes[template.action] || []).some(
+    (prefix) => firstLine === prefix || firstLine.startsWith(`${prefix} - `) || (prefix === "Recolher " && firstLine.startsWith(prefix))
+  );
+
+  if (matchesExact || matchesActionLine) {
+    return lines.slice(1).join("\n").trim();
+  }
+
+  return raw;
+}
+
 /**
  * Monta as opções de pagamento para o seletor de acordo com a ação:
  * - "troca": remove mensalista/site/boleto e unifica cartão crédito/débito em "CARTÃO"

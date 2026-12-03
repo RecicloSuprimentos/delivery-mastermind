@@ -56,6 +56,10 @@ export interface DriverService {
     observations?: string;
     completedAt?: string;
     podPhotoUrl?: string;
+    paymentChanged?: boolean;
+    expectedPaymentMethod?: string;
+    isPaymentException?: boolean;
+    swapCompleted?: boolean;
   } | null;
   failure_details?: {
     reason?: string;

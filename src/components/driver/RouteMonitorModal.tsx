@@ -196,8 +196,23 @@ export const RouteMonitorModal = ({
                               </div>
                             )}
                             {s.completion_details.paymentMethod && (
-                              <div>
-                                <strong>Pagamento:</strong> {s.completion_details.paymentMethod}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span>
+                                  <strong>Pagamento:</strong> {s.completion_details.paymentMethod}
+                                </span>
+                                {s.completion_details.paymentChanged && (
+                                  <Badge className="bg-amber-100 text-amber-900 hover:bg-amber-100 border border-amber-300 text-[10px] px-1.5 py-0">
+                                    Alterado
+                                    {s.completion_details.expectedPaymentMethod
+                                      ? ` (previsto: ${s.completion_details.expectedPaymentMethod})`
+                                      : ""}
+                                  </Badge>
+                                )}
+                              </div>
+                            )}
+                            {s.completion_details.swapCompleted === false && (
+                              <div className="text-amber-800 font-semibold">
+                                ⚠ Item da troca não retirado no local
                               </div>
                             )}
                             {s.completion_details.collectedItems && (
@@ -273,6 +288,10 @@ export const RouteMonitorModal = ({
                         {ACTION_LABELS[log.action] || log.action}
                         {log.details?.service_code ? ` (#${log.details.service_code})` : ""}
                         {log.details?.responsible_name ? ` — ${log.details.responsible_name}` : ""}
+                        {log.details?.payment_changed
+                          ? ` [Pagamento alterado: ${log.details.expected_payment || "-"} → ${log.details.payment_method || "-"}]`
+                          : ""}
+                        {log.details?.swap_completed === false ? " [Troca: item não retirado]" : ""}
                         {log.details?.reason ? ` — ${log.details.reason}` : ""}
                       </span>
                       <span className="text-gray-500 shrink-0">{fmtDate(log.created_at)}</span>

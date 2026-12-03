@@ -47,6 +47,7 @@ import {
   getPaymentMethodName,
   getPrepaidMethodMeta,
   parseCompletionTemplate,
+  stripObservationPrefix,
 } from "@/utils/completionTemplate";
 
 interface DriverServiceItemProps {
@@ -177,6 +178,11 @@ export const DriverServiceItem = ({
   );
   const prepaidMeta = getPrepaidMethodMeta(template?.prepaid_method);
   const prepaidDisplay = prepaidMeta?.summaryText || template?.payment_note || null;
+  const displayObservations = stripObservationPrefix(
+    service.observations,
+    template,
+    paymentMethods
+  );
 
   return (
     <>
@@ -259,11 +265,11 @@ export const DriverServiceItem = ({
             </div>
           )}
 
-          {service.observations && (
+          {displayObservations && (
             <div className="flex items-start gap-2 bg-amber-50/80 border border-amber-200/80 rounded-xl p-2.5 text-gray-800">
               <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <span className="text-sm whitespace-pre-wrap break-words">
-                {service.observations}
+                {displayObservations}
               </span>
             </div>
           )}
@@ -389,11 +395,24 @@ export const DriverServiceItem = ({
                   </div>
                 )}
                 {service.completion_details.paymentMethod && (
-                  <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-gray-500">Pagamento: </span>
                     <span className="font-medium">
                       {service.completion_details.paymentMethod}
                     </span>
+                    {service.completion_details.paymentChanged && (
+                      <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-amber-200 text-[10px] px-1.5 py-0">
+                        Alterado
+                        {service.completion_details.expectedPaymentMethod
+                          ? ` (era ${service.completion_details.expectedPaymentMethod})`
+                          : ""}
+                      </Badge>
+                    )}
+                  </div>
+                )}
+                {service.completion_details.swapCompleted === false && (
+                  <div className="text-amber-800 font-medium">
+                    Atenção: item da troca não retirado no local
                   </div>
                 )}
                 {service.completion_details.collectedItems && (
@@ -468,7 +487,11 @@ export const DriverServiceItem = ({
                 className="h-12 text-sm font-bold bg-green-600 hover:bg-green-700 text-white gap-1.5"
               >
                 <Check className="w-5 h-5" />
-                {isCollection ? "Coletado" : "Entregue"}
+                {isCollection
+                  ? "Coletado"
+                  : template?.action === "troca"
+                  ? "Confirmar troca"
+                  : "Entregue"}
               </Button>
 
               <Button
@@ -478,7 +501,7 @@ export const DriverServiceItem = ({
                 className="h-12 text-sm font-bold border-red-300 text-red-700 hover:bg-red-50 gap-1.5"
               >
                 <X className="w-5 h-5" />
-                Não entregue
+                {isCollection ? "Não coletado" : "Não entregue"}
               </Button>
             </div>
           </div>

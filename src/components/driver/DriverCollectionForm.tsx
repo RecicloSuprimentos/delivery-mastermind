@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, Package } from "lucide-react";
+import { Info, Loader2, Package } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { getBrowserCoordinates } from "@/utils/imageCompression";
 import {
   COMPLETION_ACTIONS,
   parseCompletionTemplate,
+  stripObservationPrefix,
 } from "@/utils/completionTemplate";
 import { PhotoProofPicker } from "./PhotoProofPicker";
 
@@ -31,6 +32,7 @@ export const DriverCollectionForm = ({
   const template = parseCompletionTemplate(service.completion_template);
   const isPreconfiguredCollection = template?.action === "recolher_itens";
   const suggestedItems = isPreconfiguredCollection ? template?.collected_items || "" : "";
+  const extraAdminObs = stripObservationPrefix(service.observations, template, []);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [responsibleName, setResponsibleName] = useState("");
@@ -107,6 +109,18 @@ export const DriverCollectionForm = ({
             <p className="text-xs text-blue-800">
               Confira os itens abaixo e edite se houver alteração no local.
             </p>
+          </div>
+        </div>
+      )}
+
+      {extraAdminObs && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 flex items-start gap-2 text-xs text-gray-800">
+          <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <span className="font-semibold text-amber-900 block">
+              Instrução adicional:
+            </span>
+            <span className="whitespace-pre-wrap break-words">{extraAdminObs}</span>
           </div>
         </div>
       )}

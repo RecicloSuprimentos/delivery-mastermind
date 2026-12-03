@@ -6,6 +6,25 @@ const ACCESS_CODE_LENGTH = 6;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5MB
+const STANDARD_ONSITE_PAYMENTS = new Set(['dinheiro', 'cartao credito', 'cartao debito']);
+
+function normalizePaymentLabel(name) {
+  return String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s*\/\s*/g, '/')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function isCardPaymentName(name) {
+  return normalizePaymentLabel(name).includes('cartao');
+}
+
+function isStandardOnsitePayment(name) {
+  return STANDARD_ONSITE_PAYMENTS.has(normalizePaymentLabel(name));
+}
 
 function generateAccessCode() {
   let code = '';
@@ -1005,6 +1024,7 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         responsible_name,
         payment_method_id,
         observations,
+        swap_completed,
         photo_base64,
         photo_mime_type,
         latitude,
@@ -1033,6 +1053,13 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         return true;
       }
 
+      const template =
+        targetStop.service.completion_template &&
+        typeof targetStop.service.completion_template === 'object'
+          ? targetStop.service.completion_template
+          : null;
+      const cleanObs = String(observations || '').trim() || null;
+
       let paymentMethodName = null;
       const validPaymentId = payment_method_id && UUID_REGEX.test(String(payment_method_id)) ? payment_method_id : null;
       if (validPaymentId) {
@@ -1044,6 +1071,70 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         paymentMethodName = pm?.name || null;
       }
 
+      if (template?.action === 'entrega_receber' && !validPaymentId) {
+        const { data: activePms } = await supabase
+          .from('payment_methods')
+          .select('id')
+          .eq('is_active', true)
+          .limit(1);
+        if (activePms && activePms.length > 0) {
+          sendJson(res, 400, { error: 'Informe a forma de pagamento recebida na entrega.' }, corsHeaders);
+          return true;
+        }
+      }
+
+      if (template?.action === 'troca' && swap_completed === false && !cleanObs) {
+        sendJson(res, 400, { error: 'Descreva nas observações por que o item da troca não foi retirado.' }, corsHeaders);
+        return true;
+      }
+
+      let paymentChanged = false;
+      let expectedPaymentMethod = null;
+      let isPaymentException = false;
+
+      if (template?.action === 'somente_entregar' && validPaymentId) {
+        paymentChanged = true;
+        expectedPaymentMethod = 'Já pago';
+        isPaymentException = true;
+      } else if (
+        (template?.action === 'entrega_receber' || template?.action === 'troca') &&
+        validPaymentId
+      ) {
+        if (template.payment_method_id) {
+          const { data: expPm } = await supabase
+            .from('payment_methods')
+            .select('name')
+            .eq('id', template.payment_method_id)
+            .maybeSingle();
+          const expRawName = expPm?.name || null;
+          const expectedIsCard = isCardPaymentName(expRawName);
+          expectedPaymentMethod = expectedIsCard ? 'CARTÃO' : expRawName;
+
+          const matchesExpected = expectedIsCard
+            ? isCardPaymentName(paymentMethodName)
+            : validPaymentId === template.payment_method_id;
+
+          if (!matchesExpected) {
+            paymentChanged = true;
+            isPaymentException = !!paymentMethodName && !isStandardOnsitePayment(paymentMethodName);
+          }
+        } else if (template.action === 'troca') {
+          paymentChanged = true;
+          expectedPaymentMethod = 'Sem cobrança';
+          isPaymentException = !!paymentMethodName && !isStandardOnsitePayment(paymentMethodName);
+        }
+      }
+
+      if (isPaymentException && !cleanObs) {
+        sendJson(
+          res,
+          400,
+          { error: 'Descreva nas observações o motivo da alteração da forma de pagamento.' },
+          corsHeaders
+        );
+        return true;
+      }
+
       const podPhotoUrl = await saveProofPhoto(supabase, req, {
         route_id: route.id,
         service_id,
@@ -1052,7 +1143,6 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
       });
 
       const nowIso = new Date().toISOString();
-      const cleanObs = String(observations || '').trim() || null;
 
       const { error: clErr } = await supabase.from('service_checklists').insert({
         service_id,
@@ -1074,6 +1164,9 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         observations: cleanObs,
         completedAt: nowIso,
         podPhotoUrl,
+        ...(paymentChanged ? { paymentChanged: true, expectedPaymentMethod } : {}),
+        ...(isPaymentException ? { isPaymentException: true } : {}),
+        ...(template?.action === 'troca' ? { swapCompleted: swap_completed !== false } : {}),
       };
 
       const { error: svcErr } = await supabase
@@ -1100,6 +1193,9 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
           responsible_name: cleanResponsible,
           payment_method: paymentMethodName,
           has_photo: !!podPhotoUrl,
+          ...(paymentChanged ? { payment_changed: true, expected_payment: expectedPaymentMethod } : {}),
+          ...(isPaymentException ? { is_payment_exception: true } : {}),
+          ...(template?.action === 'troca' ? { swap_completed: swap_completed !== false } : {}),
         },
       });
 

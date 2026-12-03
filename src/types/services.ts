@@ -32,6 +32,10 @@ export interface Service {
     completedAt?: string;
     paymentMethod?: string;
     podPhotoUrl?: string;
+    paymentChanged?: boolean;
+    expectedPaymentMethod?: string;
+    isPaymentException?: boolean;
+    swapCompleted?: boolean;
   };
   failure_details?: {
     reason?: string;

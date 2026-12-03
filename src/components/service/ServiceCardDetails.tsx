@@ -15,6 +15,10 @@ interface ServiceCardDetailsProps {
     completedAt?: string;
     paymentMethod?: string;
     podPhotoUrl?: string;
+    paymentChanged?: boolean;
+    expectedPaymentMethod?: string;
+    isPaymentException?: boolean;
+    swapCompleted?: boolean;
   };
   failureDetails?: {
     reason: string;
@@ -97,11 +101,22 @@ export const ServiceCardDetails = ({
               )}
 
               {completionDetails.paymentMethod && (
-                <div className="flex items-center gap-2 text-gray-600">
+                <div className="flex flex-wrap items-center gap-1.5 text-gray-600">
                   <CreditCard className="h-4 w-4 shrink-0" />
                   <span className="text-sm">
                     Pagamento: {completionDetails.paymentMethod}
                   </span>
+                  {completionDetails.paymentChanged && (
+                    <span className="text-[11px] font-medium bg-amber-100 text-amber-900 border border-amber-300 rounded px-1.5 py-0.5">
+                      Alterado
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {completionDetails.swapCompleted === false && (
+                <div className="text-xs font-medium text-amber-800">
+                  Troca: item usado não retirado
                 </div>
               )}
 
