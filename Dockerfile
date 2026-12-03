@@ -5,7 +5,8 @@
 # =========================================================================
 
 # --- STAGE 1: Build ---
-FROM node:18-alpine AS builder
+# Roda na arquitetura nativa do runner ($BUILDPLATFORM) porque o output (dist/) é estático e independente de CPU
+FROM --platform=$BUILDPLATFORM node:18-alpine AS builder
 
 # Diretório de trabalho dentro do container
 WORKDIR /app
@@ -13,8 +14,8 @@ WORKDIR /app
 # Copia os arquivos de dependência primeiro para aproveitar cache do Docker
 COPY package.json package-lock.json ./
 
-# Instala dependências
-RUN npm ci
+# Instala dependências com retries para evitar falhas transitórias do registry npm
+RUN npm ci --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
 
 # Copia todo o restante do código
 COPY . .
