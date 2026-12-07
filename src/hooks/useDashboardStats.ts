@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { startOfDay, startOfWeek, startOfMonth, subDays, format } from "date-fns";
 
-export type Period = 'today' | 'week' | 'month';
+export type Period = "today" | "week" | "month";
 
 export const useDashboardStats = (period: Period) => {
   return useQuery({
@@ -10,93 +10,112 @@ export const useDashboardStats = (period: Period) => {
     queryFn: async () => {
       const now = new Date();
       let startDate: Date;
-      
+
       switch (period) {
-        case 'today':
+        case "today":
           startDate = startOfDay(now);
           break;
-        case 'week':
-          startDate = startOfWeek(now, { weekStartsOn: 1 }); // Começa na segunda
+        case "week":
+          startDate = startOfWeek(now, { weekStartsOn: 1 });
           break;
-        case 'month':
+        case "month":
           startDate = startOfMonth(now);
           break;
       }
 
       const startDateStr = startDate.toISOString();
-
-      // 1. Serviços criados no período (usado para métricas de criação)
-      const { data: createdServices, error: servicesErr } = await supabase
-        .from('services')
-        .select('status, created_at')
-        .gte('created_at', startDateStr);
-        
-      if (servicesErr) {
-        console.warn('[Dashboard] Erro ao buscar serviços criados:', servicesErr.message);
-      }
-
-      // 2. Serviços concluídos no período e seus agentes (usado para Entregues e Top Entregadores)
-      const { data: completedServices, error: agentErr } = await supabase
-        .from('services')
-        .select(`
-          id,
-          agent_id,
-          agent:system_users(id, name)
-        `)
-        .eq('status', 'completed')
-        .gte('completed_at', startDateStr);
-
-      if (agentErr) {
-        console.warn('[Dashboard] Erro ao buscar serviços concluídos/agentes:', agentErr.message);
-      }
-
-      // 3. Gráfico de volume (últimos 7 dias, fixo) - Contabiliza criações
       const sevenDaysAgo = subDays(startOfDay(now), 6).toISOString();
-      const { data: last7DaysServices, error: chartErr } = await supabase
-        .from('services')
-        .select('created_at')
-        .gte('created_at', sevenDaysAgo);
 
-      if (chartErr) {
-        console.warn('[Dashboard] Erro ao buscar dados do gráfico:', chartErr.message);
-      }
+      const [
+        { data: createdServices, error: servicesErr },
+        { data: activeQueueServices, error: queueErr },
+        { data: completedServices, error: agentErr },
+        { data: cancelledServices, error: cancelErr },
+        { data: last7DaysServices, error: chartErr },
+        { data: lalaOrders, error: lalaErr },
+      ] = await Promise.all([
+        // 1. Serviços criados no período
+        supabase
+          .from("services")
+          .select("id, created_at")
+          .gte("created_at", startDateStr),
 
-      // Agrupar para o gráfico
+        // 2. Fila operacional ativa real (independente do dia em que foi criada)
+        supabase
+          .from("services")
+          .select("status")
+          .in("status", ["not-assigned", "assigned", "accepted", "in-transit", "arrived"]),
+
+        // 3. Serviços concluídos no período e seus agentes
+        supabase
+          .from("services")
+          .select(`
+            id,
+            agent_id,
+            agent:system_users(id, name)
+          `)
+          .eq("status", "completed")
+          .gte("completed_at", startDateStr),
+
+        // 4. Serviços cancelados / ocorrências no período (pela data da atualização/ocorrência)
+        supabase
+          .from("services")
+          .select("id")
+          .eq("status", "cancelled")
+          .gte("updated_at", startDateStr),
+
+        // 5. Volume de criação dos últimos 7 dias
+        supabase
+          .from("services")
+          .select("created_at")
+          .gte("created_at", sevenDaysAgo),
+
+        // 6. Custos Lalamove no período
+        (supabase as unknown as {
+          from: (t: string) => {
+            select: (cols: string) => {
+              gte: (col: string, val: string) => Promise<{ data: Array<{ total_price?: number }> | null; error: { message: string } | null }>;
+            };
+          };
+        })
+          .from("lalamove_orders")
+          .select("total_price")
+          .gte("created_at", startDateStr),
+      ]);
+
+      if (servicesErr) console.warn("[Dashboard] Erro criados:", servicesErr.message);
+      if (queueErr) console.warn("[Dashboard] Erro fila ativa:", queueErr.message);
+      if (agentErr) console.warn("[Dashboard] Erro concluídos:", agentErr.message);
+      if (cancelErr) console.warn("[Dashboard] Erro cancelados:", cancelErr.message);
+      if (chartErr) console.warn("[Dashboard] Erro gráfico:", chartErr.message);
+      if (lalaErr) console.warn("[Dashboard] lalamove_orders:", lalaErr.message);
+
+      // Gráfico 7 dias
       const volumeData = Array.from({ length: 7 }).map((_, i) => {
         const d = subDays(startOfDay(now), 6 - i);
         return {
-          date: format(d, 'dd/MM'),
-          dateStr: d.toISOString().split('T')[0],
-          count: 0
+          date: format(d, "dd/MM"),
+          dateStr: d.toISOString().split("T")[0],
+          count: 0,
         };
       });
 
-      last7DaysServices?.forEach(s => {
+      last7DaysServices?.forEach((s) => {
         if (!s.created_at) return;
-        const dateStr = s.created_at.split('T')[0];
-        const dayItem = volumeData.find(d => d.dateStr === dateStr);
+        const dateStr = s.created_at.split("T")[0];
+        const dayItem = volumeData.find((d) => d.dateStr === dateStr);
         if (dayItem) dayItem.count++;
       });
 
-      // 4. Custos Lalamove - bypass de tipagem com (supabase as any)
-      const { data: lalaOrders, error: lalaErr } = await (supabase as any)
-        .from('lalamove_orders')
-        .select('total_price')
-        .gte('created_at', startDateStr);
-
-      if (lalaErr) {
-        console.warn('[Dashboard] lalamove_orders indisponível ou erro:', lalaErr.message);
-      }
-
-      const totalLalamoveCost = (lalaOrders || []).reduce((acc: number, order: any) => {
+      const totalLalamoveCost = (lalaOrders || []).reduce((acc, order) => {
         return acc + (order.total_price ? Number(order.total_price) : 0);
       }, 0);
 
-      // 5. Desempenho por agente - Baseado nos concluídos no período
+      // Desempenho por agente baseado nos concluídos no período
       const agentCounts: Record<string, number> = {};
-      completedServices?.forEach((s: any) => {
-        // O supabase client com alias retorna o objeto dentro da propriedade do alias
-        const agentName = s.agent?.name || 'Não Atribuído';
+      completedServices?.forEach((s) => {
+        const agent = s.agent as unknown as { name?: string } | null;
+        const agentName = agent?.name || "Não Atribuído";
         agentCounts[agentName] = (agentCounts[agentName] || 0) + 1;
       });
 
@@ -105,24 +124,29 @@ export const useDashboardStats = (period: Period) => {
         .sort((a, b) => b.deliveries - a.deliveries)
         .slice(0, 5);
 
+      const inTransitCount =
+        activeQueueServices?.filter((s) =>
+          ["assigned", "accepted", "in-transit", "arrived"].includes(s.status || "")
+        ).length || 0;
+      const pendingCount =
+        activeQueueServices?.filter((s) => s.status === "not-assigned").length || 0;
 
-      // Consolidar resultados
       return {
         cards: {
           total: createdServices?.length || 0,
-          completed: completedServices?.length || 0, // Agora conta os finalizados no período de fato
-          inTransit: createdServices?.filter(s => ['assigned', 'accepted', 'in-transit', 'arrived'].includes(s.status || '')).length || 0,
-          pending: createdServices?.filter(s => s.status === 'not-assigned').length || 0,
-          cancelled: createdServices?.filter(s => s.status === 'cancelled').length || 0,
+          completed: completedServices?.length || 0,
+          inTransit: inTransitCount,
+          pending: pendingCount,
+          cancelled: cancelledServices?.length || 0,
         },
         chartData: volumeData,
         lalamove: {
           totalCost: totalLalamoveCost,
-          orderCount: lalaOrders?.length || 0
+          orderCount: lalaOrders?.length || 0,
         },
-        topAgents
+        topAgents,
       };
     },
-    staleTime: 5 * 60 * 1000, // 5 minutos cache
+    staleTime: 5 * 60 * 1000,
   });
 };

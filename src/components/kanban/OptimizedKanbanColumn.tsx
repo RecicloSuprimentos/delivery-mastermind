@@ -22,6 +22,7 @@ const getVibeColors = (id: string) => {
     case 'accepted': return { header: 'border-t-vibe-purple', badge: 'bg-vibe-purple text-white' };
     case 'in-transit': return { header: 'border-t-vibe-working', badge: 'bg-vibe-working text-white' };
     case 'completed': return { header: 'border-t-vibe-done', badge: 'bg-vibe-done text-white' };
+    case 'cancelled': return { header: 'border-t-vibe-stuck', badge: 'bg-vibe-stuck text-white' };
     default: return { header: 'border-t-gray-300', badge: 'bg-gray-300 text-white' };
   }
 };

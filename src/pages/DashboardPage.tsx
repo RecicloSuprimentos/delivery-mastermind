@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Navigation } from "@/components/Navigation";
 import { useDashboardStats, Period } from "@/hooks/useDashboardStats";
+import { useRealtimeServices } from "@/hooks/useRealtimeServices";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Package, CheckCircle2, Truck, AlertCircle, XCircle, TrendingUp } from "lucide-react";
 
 const DashboardPage = () => {
+  useRealtimeServices();
   const [period, setPeriod] = useState<Period>('today');
   const { data, isLoading } = useDashboardStats(period);
 

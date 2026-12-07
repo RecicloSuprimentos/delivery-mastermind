@@ -34,6 +34,8 @@ export const useServices = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
+      queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       toast({
         title: "Sucesso",
         description: "Serviço cancelado com sucesso",
@@ -59,17 +61,24 @@ export const useServices = () => {
         }
       }
 
-      // Passo 2: Atualizar o status do serviço
+      // Passo 2: Atualizar o status do serviço (limpa agent_id ao voltar para not-assigned)
+      const updatePayload: { status: string; agent_id?: null } = { status };
+      if (status === "not-assigned") {
+        updatePayload.agent_id = null;
+      }
+
       const { error } = await supabase
         .from("services")
-        .update({ status })
+        .update(updatePayload)
         .eq("id", serviceId);
 
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["services"] });
+      queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
       queryClient.invalidateQueries({ queryKey: ["routes"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       toast({
         title: "Sucesso",
         description: "Status do serviço atualizado com sucesso",

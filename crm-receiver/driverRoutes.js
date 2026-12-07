@@ -180,19 +180,34 @@ async function getCompleteStopsForRoute(supabase, route) {
     });
   }
 
-  const serviceIds = Array.from(seenServiceIds);
-  if (serviceIds.length > 0) {
+  const missingChecklistIds = [];
+  const missingFailureIds = [];
+  for (const stop of allStops) {
+    const svc = stop.service;
+    if (!svc) continue;
+    if (svc.status === 'completed' && !svc.completion_details) {
+      missingChecklistIds.push(svc.id);
+    } else if (svc.status === 'cancelled' && !svc.failure_details) {
+      missingFailureIds.push(svc.id);
+    }
+  }
+
+  if (missingChecklistIds.length > 0 || missingFailureIds.length > 0) {
     const [{ data: checklists }, { data: failures }] = await Promise.all([
-      supabase
-        .from('service_checklists')
-        .select('*, payment_method:payment_methods(name)')
-        .in('service_id', serviceIds)
-        .order('completed_at', { ascending: false }),
-      supabase
-        .from('service_failures')
-        .select('*, reason:service_failure_reasons(reason)')
-        .in('service_id', serviceIds)
-        .order('completed_at', { ascending: false }),
+      missingChecklistIds.length > 0
+        ? supabase
+            .from('service_checklists')
+            .select('*, payment_method:payment_methods(name)')
+            .in('service_id', missingChecklistIds)
+            .order('completed_at', { ascending: false })
+        : Promise.resolve({ data: [] }),
+      missingFailureIds.length > 0
+        ? supabase
+            .from('service_failures')
+            .select('*, reason:service_failure_reasons(reason)')
+            .in('service_id', missingFailureIds)
+            .order('completed_at', { ascending: false })
+        : Promise.resolve({ data: [] }),
     ]);
 
     const checklistMap = new Map();
@@ -219,8 +234,6 @@ async function getCompleteStopsForRoute(supabase, route) {
           completedAt: cl.completed_at || cl.created_at || svc.completed_at || undefined,
           podPhotoUrl: cl.photo_url || undefined,
         };
-      } else if (cl && svc.completion_details && !svc.completion_details.podPhotoUrl && cl.photo_url) {
-        svc.completion_details.podPhotoUrl = cl.photo_url;
       }
 
       if (fl && !svc.failure_details) {
@@ -230,8 +243,6 @@ async function getCompleteStopsForRoute(supabase, route) {
           completedAt: fl.completed_at || fl.created_at || undefined,
           podPhotoUrl: fl.photo_url || undefined,
         };
-      } else if (fl && svc.failure_details && !svc.failure_details.podPhotoUrl && fl.photo_url) {
-        svc.failure_details.podPhotoUrl = fl.photo_url;
       }
     }
   }
@@ -359,7 +370,7 @@ async function resolveActiveToken(supabase, { token, access_code }) {
 }
 
 async function saveProofPhoto(supabase, req, { route_id, service_id, photo_base64, photo_mime_type }) {
-  if (!photo_base64 || typeof photo_base64 !== 'string') return null;
+  if (!photo_base64 || typeof photo_base64 !== 'string') return { id: null, url: null };
 
   let mimeType = (photo_mime_type || 'image/jpeg').toLowerCase();
   let rawBase64 = photo_base64.trim();
@@ -395,7 +406,74 @@ async function saveProofPhoto(supabase, req, { route_id, service_id, photo_base6
   if (error) throw error;
 
   const publicOrigin = getPublicOrigin(req);
-  return `${publicOrigin}/api/driver/photo/${photoRow.id}`;
+  return {
+    id: photoRow.id,
+    url: `${publicOrigin}/api/driver/photo/${photoRow.id}`,
+  };
+}
+
+async function safeDeleteById(supabase, table, id) {
+  if (!id) return;
+  try {
+    const query = supabase.from(table);
+    if (typeof query.delete === 'function') {
+      await query.delete().eq('id', id);
+    }
+  } catch (err) {
+    console.warn(`[DRIVER_API] Falha no rollback em ${table} (${id}):`, err.message);
+  }
+}
+
+/**
+ * Grava foto + registro de detalhe (service_checklists ou service_failures) + atualização em services,
+ * realizando rollback da foto e do detalhe se alguma etapa posterior falhar.
+ */
+async function persistServiceFinalization(supabase, req, {
+  route,
+  service_id,
+  photo_base64,
+  photo_mime_type,
+  detailTable,
+  buildDetailRow,
+  serviceUpdate,
+}) {
+  const photo = await saveProofPhoto(supabase, req, {
+    route_id: route.id,
+    service_id,
+    photo_base64,
+    photo_mime_type,
+  });
+
+  let detailId = null;
+  try {
+    const detailRow = buildDetailRow(photo.url);
+    const { data: insertedDetail, error: detailErr } = await supabase
+      .from(detailTable)
+      .insert(detailRow)
+      .select('id')
+      .single();
+
+    if (detailErr) throw detailErr;
+    detailId = insertedDetail?.id || null;
+
+    const patch = {
+      ...serviceUpdate(photo.url),
+      ...(route.agent_id ? { agent_id: route.agent_id } : {}),
+    };
+
+    const { error: svcErr } = await supabase
+      .from('services')
+      .update(patch)
+      .eq('id', service_id);
+
+    if (svcErr) throw svcErr;
+
+    return { podPhotoUrl: photo.url };
+  } catch (err) {
+    await safeDeleteById(supabase, detailTable, detailId);
+    await safeDeleteById(supabase, 'route_proof_photos', photo.id);
+    throw err;
+  }
 }
 
 async function syncRouteCompletionStatus(supabase, route) {
@@ -987,7 +1065,11 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
       const nowIso = new Date().toISOString();
       const { error: updErr } = await supabase
         .from('services')
-        .update({ status: 'in-transit', updated_at: nowIso })
+        .update({
+          status: 'in-transit',
+          updated_at: nowIso,
+          ...(route.agent_id ? { agent_id: route.agent_id } : {}),
+        })
         .eq('id', service_id);
 
       if (updErr) throw updErr;
@@ -1135,51 +1217,44 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         return true;
       }
 
-      const podPhotoUrl = await saveProofPhoto(supabase, req, {
-        route_id: route.id,
-        service_id,
-        photo_base64,
-        photo_mime_type,
-      });
-
       const nowIso = new Date().toISOString();
-
-      const { error: clErr } = await supabase.from('service_checklists').insert({
-        service_id,
-        type: 'entrega',
-        responsible_name: cleanResponsible,
-        payment_method_id: validPaymentId,
-        observations: cleanObs,
-        latitude: typeof latitude === 'number' ? latitude : null,
-        longitude: typeof longitude === 'number' ? longitude : null,
-        completed_at: nowIso,
-        photo_url: podPhotoUrl,
-      });
-
-      if (clErr) throw clErr;
-
-      const completionDetails = {
+      const baseCompletionDetails = {
         responsibleName: cleanResponsible,
         paymentMethod: paymentMethodName,
         observations: cleanObs,
         completedAt: nowIso,
-        podPhotoUrl,
         ...(paymentChanged ? { paymentChanged: true, expectedPaymentMethod } : {}),
         ...(isPaymentException ? { isPaymentException: true } : {}),
         ...(template?.action === 'troca' ? { swapCompleted: swap_completed !== false } : {}),
       };
 
-      const { error: svcErr } = await supabase
-        .from('services')
-        .update({
+      const { podPhotoUrl } = await persistServiceFinalization(supabase, req, {
+        route,
+        service_id,
+        photo_base64,
+        photo_mime_type,
+        detailTable: 'service_checklists',
+        buildDetailRow: (photoUrl) => ({
+          service_id,
+          type: 'entrega',
+          responsible_name: cleanResponsible,
+          payment_method_id: validPaymentId,
+          observations: cleanObs,
+          latitude: typeof latitude === 'number' ? latitude : null,
+          longitude: typeof longitude === 'number' ? longitude : null,
+          completed_at: nowIso,
+          photo_url: photoUrl,
+        }),
+        serviceUpdate: (photoUrl) => ({
           status: 'completed',
           completed_at: nowIso,
           updated_at: nowIso,
-          completion_details: completionDetails,
-        })
-        .eq('id', service_id);
-
-      if (svcErr) throw svcErr;
+          completion_details: {
+            ...baseCompletionDetails,
+            podPhotoUrl: photoUrl,
+          },
+        }),
+      });
 
       const newRouteStatus = await syncRouteCompletionStatus(supabase, route);
 
@@ -1246,49 +1321,39 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         return true;
       }
 
-      const podPhotoUrl = await saveProofPhoto(supabase, req, {
-        route_id: route.id,
-        service_id,
-        photo_base64,
-        photo_mime_type,
-      });
-
       const nowIso = new Date().toISOString();
       const cleanObs = String(observations || '').trim() || null;
 
-      const { error: clErr } = await supabase.from('service_checklists').insert({
+      const { podPhotoUrl } = await persistServiceFinalization(supabase, req, {
+        route,
         service_id,
-        type: 'coleta',
-        responsible_name: cleanResponsible,
-        collected_items: cleanItems,
-        observations: cleanObs,
-        latitude: typeof latitude === 'number' ? latitude : null,
-        longitude: typeof longitude === 'number' ? longitude : null,
-        completed_at: nowIso,
-        photo_url: podPhotoUrl,
-      });
-
-      if (clErr) throw clErr;
-
-      const completionDetails = {
-        responsibleName: cleanResponsible,
-        collectedItems: cleanItems,
-        observations: cleanObs,
-        completedAt: nowIso,
-        podPhotoUrl,
-      };
-
-      const { error: svcErr } = await supabase
-        .from('services')
-        .update({
+        photo_base64,
+        photo_mime_type,
+        detailTable: 'service_checklists',
+        buildDetailRow: (photoUrl) => ({
+          service_id,
+          type: 'coleta',
+          responsible_name: cleanResponsible,
+          collected_items: cleanItems,
+          observations: cleanObs,
+          latitude: typeof latitude === 'number' ? latitude : null,
+          longitude: typeof longitude === 'number' ? longitude : null,
+          completed_at: nowIso,
+          photo_url: photoUrl,
+        }),
+        serviceUpdate: (photoUrl) => ({
           status: 'completed',
           completed_at: nowIso,
           updated_at: nowIso,
-          completion_details: completionDetails,
-        })
-        .eq('id', service_id);
-
-      if (svcErr) throw svcErr;
+          completion_details: {
+            responsibleName: cleanResponsible,
+            collectedItems: cleanItems,
+            observations: cleanObs,
+            completedAt: nowIso,
+            podPhotoUrl: photoUrl,
+          },
+        }),
+      });
 
       const newRouteStatus = await syncRouteCompletionStatus(supabase, route);
 
@@ -1350,45 +1415,36 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         .eq('id', reason_id)
         .maybeSingle();
 
-      const podPhotoUrl = await saveProofPhoto(supabase, req, {
-        route_id: route.id,
+      const nowIso = new Date().toISOString();
+      const cleanObs = String(observations || '').trim() || null;
+      const reasonLabel = reasonRec?.reason || 'Não informado';
+
+      const { podPhotoUrl } = await persistServiceFinalization(supabase, req, {
+        route,
         service_id,
         photo_base64,
         photo_mime_type,
-      });
-
-      const nowIso = new Date().toISOString();
-      const cleanObs = String(observations || '').trim() || null;
-
-      const { error: failErr } = await supabase.from('service_failures').insert({
-        service_id,
-        reason_id,
-        observations: cleanObs,
-        latitude: typeof latitude === 'number' ? latitude : null,
-        longitude: typeof longitude === 'number' ? longitude : null,
-        completed_at: nowIso,
-        photo_url: podPhotoUrl,
-      });
-
-      if (failErr) throw failErr;
-
-      const failureDetails = {
-        reason: reasonRec?.reason || 'Não informado',
-        observations: cleanObs,
-        completedAt: nowIso,
-        podPhotoUrl,
-      };
-
-      const { error: svcErr } = await supabase
-        .from('services')
-        .update({
+        detailTable: 'service_failures',
+        buildDetailRow: (photoUrl) => ({
+          service_id,
+          reason_id,
+          observations: cleanObs,
+          latitude: typeof latitude === 'number' ? latitude : null,
+          longitude: typeof longitude === 'number' ? longitude : null,
+          completed_at: nowIso,
+          photo_url: photoUrl,
+        }),
+        serviceUpdate: (photoUrl) => ({
           status: 'cancelled',
           updated_at: nowIso,
-          failure_details: failureDetails,
-        })
-        .eq('id', service_id);
-
-      if (svcErr) throw svcErr;
+          failure_details: {
+            reason: reasonLabel,
+            observations: cleanObs,
+            completedAt: nowIso,
+            podPhotoUrl: photoUrl,
+          },
+        }),
+      });
 
       const newRouteStatus = await syncRouteCompletionStatus(supabase, route);
 
@@ -1399,7 +1455,7 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         action: 'service_failed',
         details: {
           service_code: targetStop.service.service_id,
-          reason: failureDetails.reason,
+          reason: reasonLabel,
           has_photo: !!podPhotoUrl,
         },
       });

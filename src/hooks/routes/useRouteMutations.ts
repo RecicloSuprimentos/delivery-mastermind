@@ -15,7 +15,7 @@ export const useRouteMutations = (routeId?: string) => {
   const queryClient = useQueryClient();
   const { updateRouteData, createNewRoute } = useRouteBasicMutations(routeId);
   const { fetchExistingStops, removeStops, addNewStops, updateStopsSequence } = useRouteStopsMutations();
-  const { updateServicesStatus } = useServiceStatusMutations();
+  const { updateServicesStatus, updateServicesAgent } = useServiceStatusMutations();
 
   const saveRoute = useMutation({
     mutationFn: async ({ routeData, stops }: { routeData: RouteInsert, stops: { service_id: string }[] }) => {
@@ -70,10 +70,18 @@ export const useRouteMutations = (routeId?: string) => {
           await updateServicesStatus(removedServices, "not-assigned");
         }
 
-        // 7. Atualizar status dos novos serviços (inclusive Início/Fim novos)
+        // 7. Atualizar status e agente dos novos serviços (inclusive Início/Fim novos)
         if (addedServices.length > 0) {
           const newStatus = isRouteInProgress ? "accepted" : "assigned";
-          await updateServicesStatus(addedServices, newStatus);
+          await updateServicesStatus(addedServices, newStatus, routeData.agent_id ?? null);
+        }
+
+        // 8. Se o entregador da rota foi trocado, sincronizar agent_id nos serviços mantidos
+        if (oldRoute?.agent_id !== routeData.agent_id) {
+          const remainingServices = newServiceIds.filter(id => !addedServices.includes(id));
+          if (remainingServices.length > 0) {
+            await updateServicesAgent(remainingServices, routeData.agent_id ?? null);
+          }
         }
 
         return updatedRoute;
@@ -97,7 +105,7 @@ export const useRouteMutations = (routeId?: string) => {
         ].filter(Boolean) as string[]));
 
         if (allServiceIds.length > 0) {
-          await updateServicesStatus(allServiceIds, "assigned");
+          await updateServicesStatus(allServiceIds, "assigned", routeData.agent_id ?? null);
         }
 
         // Gerar automaticamente o token de acesso QR Code / Código curto (não bloqueante)
@@ -111,6 +119,9 @@ export const useRouteMutations = (routeId?: string) => {
     onSuccess: () => {
       console.log("[DEBUG] Operação concluída com sucesso - Invalidando cache");
       queryClient.invalidateQueries({ queryKey: ["routes"] });
+      queryClient.invalidateQueries({ queryKey: ["services"] });
+      queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       toast({
         title: "Sucesso",
         description: "Rota salva com sucesso",
@@ -140,6 +151,8 @@ export const useRouteMutations = (routeId?: string) => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["routes"] });
+      queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
     },
   });
 
