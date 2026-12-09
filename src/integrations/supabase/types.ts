@@ -225,6 +225,7 @@ export type Database = {
       }
       routes: {
         Row: {
+          agent_alias: string | null
           agent_id: string | null
           created_at: string | null
           end_location_reference: string
@@ -241,6 +242,7 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          agent_alias?: string | null
           agent_id?: string | null
           created_at?: string | null
           end_location_reference: string
@@ -257,6 +259,7 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          agent_alias?: string | null
           agent_id?: string | null
           created_at?: string | null
           end_location_reference?: string

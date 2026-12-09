@@ -45,6 +45,7 @@ export const RoutesList = () => {
           id,
           name,
           agent_id,
+          agent_alias,
           start_time,
           total_distance,
           total_duration,

@@ -36,6 +36,7 @@ export interface Route {
   id: string;
   name: string;
   agent_id: string;
+  agent_alias?: string | null;
   start_time: string;
   total_distance: number;
   total_duration: number;

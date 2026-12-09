@@ -11,6 +11,8 @@ interface RouteFormContentProps {
   setRouteName: (value: string) => void;
   selectedAgent?: string;
   setSelectedAgent: (value: string) => void;
+  agentAlias?: string;
+  setAgentAlias?: (value: string) => void;
   date?: Date;
   setDate: (value: Date) => void;
   startLocationType: "operational_base" | "service";
@@ -39,6 +41,8 @@ export const RouteFormContent = ({
   setRouteName,
   selectedAgent,
   setSelectedAgent,
+  agentAlias,
+  setAgentAlias,
   date,
   setDate,
   startLocationType,
@@ -97,6 +101,8 @@ export const RouteFormContent = ({
           setRouteName={setRouteName}
           selectedAgent={selectedAgent}
           setSelectedAgent={setSelectedAgent}
+          agentAlias={agentAlias}
+          setAgentAlias={setAgentAlias}
           date={date}
           setDate={setDate}
           startLocationType={startLocationType}
@@ -113,6 +119,7 @@ export const RouteFormContent = ({
           setSelectedStops={setSelectedStops}
           disabled={isViewMode || isCompleted || hasStartedServices}
           disableOnlyStart={hasStartedServices}
+          aliasDisabled={isViewMode || isCompleted}
         />
 
         <RouteStopsList 

@@ -15,6 +15,7 @@ export const useRouteFormState = () => {
   const [selectedEndService, setSelectedEndService] = useState<string>();
   const [routeName, setRouteName] = useState("");
   const [selectedAgent, setSelectedAgent] = useState<string>();
+  const [agentAlias, setAgentAlias] = useState("");
   const [selectedStops, setSelectedStops] = useState<Service[]>([]);
   const [routeStats, setRouteStats] = useState<{ distance: number; duration: number } | null>(null);
   const [optimizedStops, setOptimizedStops] = useState<Service[]>([]);
@@ -112,6 +113,8 @@ export const useRouteFormState = () => {
     setRouteName,
     selectedAgent,
     setSelectedAgent,
+    agentAlias,
+    setAgentAlias,
     selectedStops,
     setSelectedStops,
     routeStats,

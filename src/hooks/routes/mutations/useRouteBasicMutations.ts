@@ -15,6 +15,9 @@ export const useRouteBasicMutations = (routeId?: string) => {
       .update({
         name: routeData.name,
         agent_id: routeData.agent_id,
+        ...(routeData.agent_alias !== undefined
+          ? { agent_alias: routeData.agent_alias }
+          : {}),
         start_time: routeData.start_time,
         start_location_type: routeData.start_location_type,
         start_location_reference: routeData.start_location_reference,

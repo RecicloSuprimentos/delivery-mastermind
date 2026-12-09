@@ -1,4 +1,4 @@
-import { Clock, MapPin, Phone, RefreshCw, Route as RouteIcon } from "lucide-react";
+import { Clock, MapPin, Phone, RefreshCw, Route as RouteIcon, User } from "lucide-react";
 import { format, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Progress } from "@/components/ui/progress";
@@ -75,6 +75,12 @@ export const DriverRouteHeader = ({
                 <span className="inline-flex items-center gap-1">
                   <RouteIcon className="w-3.5 h-3.5 text-gray-400" />
                   ~{durationStr}
+                </span>
+              )}
+              {route.agent_name && (
+                <span className="inline-flex items-center gap-1">
+                  <User className="w-3.5 h-3.5 text-gray-400" />
+                  {route.agent_name}
                 </span>
               )}
             </div>

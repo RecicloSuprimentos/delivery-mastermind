@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Route } from "@/types/routes";
 import { formatDuration, formatIntervalDuration } from "./utils";
 import { statusTranslations } from "../RoutePrintService";
+import { formatAgentDisplay } from "@/utils/agentDisplay";
 
 interface RouteStatsProps {
   route: Route;
@@ -56,12 +57,15 @@ export const RouteStats = ({ route }: RouteStatsProps) => {
   const startServiceCount = route.start_location_type === "service" ? 1 : 0;
   const endServiceCount = (route.end_location_type === "service" && route.end_location_reference !== route.start_location_reference) ? 1 : 0;
   const totalServices = middleStopsCount + startServiceCount + endServiceCount;
+  const agentDisplay = formatAgentDisplay(route.agent?.name, route.agent_alias);
 
   return (
     <div className="grid grid-cols-7 gap-4 text-xs mt-2">
       <div>
         <p className="text-gray-500 mb-1">Agente</p>
-        <p className="font-medium truncate text-[13px]">{route.agent?.name || "Não atribuído"}</p>
+        <p className="font-medium truncate text-[13px]" title={agentDisplay}>
+          {agentDisplay}
+        </p>
       </div>
       <div>
         <p className="text-gray-500 mb-1">Status</p>

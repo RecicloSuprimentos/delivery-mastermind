@@ -22,6 +22,8 @@ interface RouteBasicFieldsProps {
   setRouteName: (value: string) => void;
   selectedAgent?: string;
   setSelectedAgent: (value: string) => void;
+  agentAlias?: string;
+  setAgentAlias?: (value: string) => void;
   date?: Date;
   setDate: (value: Date) => void;
   startLocationType: "operational_base" | "service";
@@ -39,6 +41,7 @@ interface RouteBasicFieldsProps {
   setSelectedStops?: (stops: Service[]) => void;
   disabled?: boolean;
   disableOnlyStart?: boolean;
+  aliasDisabled?: boolean;
 }
 
 export const RouteBasicFields = ({
@@ -46,6 +49,8 @@ export const RouteBasicFields = ({
   setRouteName,
   selectedAgent,
   setSelectedAgent,
+  agentAlias,
+  setAgentAlias,
   date,
   setDate,
   startLocationType,
@@ -62,6 +67,7 @@ export const RouteBasicFields = ({
   setSelectedStops,
   disabled,
   disableOnlyStart,
+  aliasDisabled,
 }: RouteBasicFieldsProps) => {
 
   const handleStartServiceChange = (id: string) => {
@@ -91,6 +97,9 @@ export const RouteBasicFields = ({
           value={selectedAgent} 
           onChange={setSelectedAgent}
           disabled={disabled || disableOnlyStart}
+          agentAlias={agentAlias}
+          onAgentAliasChange={setAgentAlias}
+          aliasDisabled={aliasDisabled}
         />
       </div>
       <DateTimePicker 

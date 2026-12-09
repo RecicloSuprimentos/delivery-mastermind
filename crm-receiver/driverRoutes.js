@@ -26,6 +26,13 @@ function isStandardOnsitePayment(name) {
   return STANDARD_ONSITE_PAYMENTS.has(normalizePaymentLabel(name));
 }
 
+function formatAgentDisplay(name, alias) {
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  const cleanAlias = typeof alias === 'string' ? alias.trim() : '';
+  if (!cleanName) return null;
+  return cleanAlias ? `${cleanName} (${cleanAlias})` : cleanName;
+}
+
 function generateAccessCode() {
   let code = '';
   const bytes = crypto.randomBytes(ACCESS_CODE_LENGTH);
@@ -1019,7 +1026,7 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
           start_time: route.start_time,
           total_distance: route.total_distance,
           total_duration: route.total_duration,
-          agent_name: route.agent?.name || null,
+          agent_name: formatAgentDisplay(route.agent?.name, route.agent_alias),
         },
         stops,
         progress,

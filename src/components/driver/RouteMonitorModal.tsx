@@ -7,6 +7,7 @@ import {
   Package,
   RefreshCw,
   Truck,
+  User,
   X,
 } from "lucide-react";
 import { format, isValid } from "date-fns";
@@ -21,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useAdminRouteDetails } from "@/hooks/useRoutesProgress";
+import { formatAgentDisplay } from "@/utils/agentDisplay";
 
 interface RouteMonitorModalProps {
   routeId: string | null;
@@ -117,15 +119,26 @@ export const RouteMonitorModal = ({
               <Progress value={data.progress.percent} className="h-2.5" />
             </div>
 
-            {data.active_token && (
+            {data.route && (
               <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-50 border rounded-lg px-3 py-2 text-xs text-gray-700">
-                <span>
-                  Código ativo: <strong className="font-mono text-primary">{data.active_token.access_code}</strong>
+                <span className="inline-flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-gray-500" />
+                  <span>Agente: </span>
+                  <strong>
+                    {formatAgentDisplay(data.route.agent?.name, data.route.agent_alias)}
+                  </strong>
                 </span>
-                <span>
-                  Último acesso do entregador: <strong>{fmtDate(data.active_token.last_accessed_at)}</strong>
-                </span>
-                <span>Expira: {fmtDate(data.active_token.expires_at)}</span>
+                {data.active_token && (
+                  <>
+                    <span>
+                      Código ativo: <strong className="font-mono text-primary">{data.active_token.access_code}</strong>
+                    </span>
+                    <span>
+                      Último acesso: <strong>{fmtDate(data.active_token.last_accessed_at)}</strong>
+                    </span>
+                    <span>Expira: {fmtDate(data.active_token.expires_at)}</span>
+                  </>
+                )}
               </div>
             )}
 

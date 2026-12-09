@@ -34,6 +34,8 @@ export const RouteForm = ({ onSave, isLoading, routeId, initialData, isViewMode 
     setRouteName,
     selectedAgent,
     setSelectedAgent,
+    agentAlias,
+    setAgentAlias,
     selectedStops,
     setSelectedStops,
     routeStats,
@@ -52,6 +54,7 @@ export const RouteForm = ({ onSave, isLoading, routeId, initialData, isViewMode 
       initializedRef.current = true;
       setRouteName(initialData.name);
       setSelectedAgent(initialData.agent_id);
+      setAgentAlias(initialData.agent_alias || "");
       setDate(new Date(initialData.start_time));
       setStartLocationType(initialData.start_location_type);
       setEndLocationType(initialData.end_location_type);
@@ -72,14 +75,23 @@ export const RouteForm = ({ onSave, isLoading, routeId, initialData, isViewMode 
     }
   }, [initialData]);
 
+  const handleAgentChange = (nextAgentId: string) => {
+    if (nextAgentId !== selectedAgent) {
+      setAgentAlias("");
+    }
+    setSelectedAgent(nextAgentId);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     if (!validateForm()) return;
 
+    const cleanAlias = agentAlias.trim() || null;
     const routeData: RouteInsert = {
       name: routeName,
       agent_id: selectedAgent!,
+      ...(cleanAlias || initialData?.agent_alias ? { agent_alias: cleanAlias } : {}),
       start_time: date!.toISOString(),
       start_location_type: startLocationType,
       start_location_reference: startLocationType === "operational_base" ? 
@@ -108,7 +120,9 @@ export const RouteForm = ({ onSave, isLoading, routeId, initialData, isViewMode 
         routeName={routeName}
         setRouteName={setRouteName}
         selectedAgent={selectedAgent}
-        setSelectedAgent={setSelectedAgent}
+        setSelectedAgent={handleAgentChange}
+        agentAlias={agentAlias}
+        setAgentAlias={setAgentAlias}
         date={date}
         setDate={setDate}
         startLocationType={startLocationType}
@@ -128,6 +142,7 @@ export const RouteForm = ({ onSave, isLoading, routeId, initialData, isViewMode 
         services={services}
         settings={settings}
         isViewMode={isViewMode}
+        routeStatus={initialData?.status}
       />
     </form>
   );

@@ -119,6 +119,8 @@ export const useRouteMutations = (routeId?: string) => {
     onSuccess: () => {
       console.log("[DEBUG] Operação concluída com sucesso - Invalidando cache");
       queryClient.invalidateQueries({ queryKey: ["routes"] });
+      queryClient.invalidateQueries({ queryKey: ["route"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-route-details"] });
       queryClient.invalidateQueries({ queryKey: ["services"] });
       queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });

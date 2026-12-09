@@ -2,6 +2,7 @@
 import { Route } from "@/types/routes";
 import QRCode from "qrcode";
 import { ensureRouteToken, getDriverAccessPortalUrl, getDriverRouteUrl } from "@/hooks/useRouteToken";
+import { formatAgentDisplay } from "@/utils/agentDisplay";
 
 const statusTranslations: Record<string, string> = {
   'draft': 'Rascunho',
@@ -266,7 +267,7 @@ export const printRoute = async (route: Route) => {
           
           <div class="header-grid">
             <div>
-              <div class="info-item"><span class="label">Agente/Motorista:</span> ${route.agent?.name || "Não atribuído"}</div>
+              <div class="info-item"><span class="label">Agente/Motorista:</span> ${formatAgentDisplay(route.agent?.name, route.agent_alias)}</div>
               <div class="info-item"><span class="label">Data de Início:</span> ${route.start_time ? new Date(route.start_time).toLocaleString('pt-BR') : '-'}</div>
               <div class="info-item"><span class="label">Status:</span> ${statusTranslations[route.status] || route.status}</div>
             </div>

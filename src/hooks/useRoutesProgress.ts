@@ -43,6 +43,7 @@ export interface AdminRouteMonitorDetails {
     start_time: string;
     total_distance?: number | null;
     total_duration?: number | null;
+    agent_alias?: string | null;
     agent?: { name: string } | null;
   };
   stops: DriverStop[];

@@ -1,10 +1,11 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SendToBack, PackageCheck, MapPin, Phone, Clock, FileEdit, Mail, Camera, CheckCircle2, XCircle, Zap } from "lucide-react";
+import { SendToBack, PackageCheck, MapPin, Phone, Clock, FileEdit, Mail, Camera, CheckCircle2, XCircle, Zap, User } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Service } from "@/types/services";
 import type { PaymentMethodOption } from "@/types/driver";
+import { formatAgentDisplay } from "@/utils/agentDisplay";
 import {
   COMPLETION_ACTIONS,
   getPaymentMethodName,
@@ -35,7 +36,32 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
     },
   });
 
+  const { data: routeAgentInfo } = useQuery({
+    queryKey: ["service-route-agent", service?.id],
+    enabled: isOpen && !!service?.id && service.status !== "not-assigned",
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("route_stops")
+        .select("routes(agent_alias, agent:system_users(name))")
+        .eq("service_id", service!.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (error || !data) return null;
+      const routeObj = data.routes as unknown as {
+        agent_alias?: string | null;
+        agent?: { name?: string | null } | null;
+      } | null;
+      if (!routeObj?.agent?.name) return null;
+      return formatAgentDisplay(routeObj.agent.name, routeObj.agent_alias);
+    },
+  });
+
   if (!service) return null;
+
+  const agentDisplay =
+    routeAgentInfo ||
+    (service.assigned_to?.name ? service.assigned_to.name : null);
 
   const templateMeta = parsedTemplate ? COMPLETION_ACTIONS[parsedTemplate.action] : null;
   const suggestedPaymentName = getPaymentMethodName(
@@ -121,6 +147,13 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
               <div className="flex items-center gap-2 text-gray-600">
                 <Clock className="h-4 w-4 shrink-0" />
                 <span className="text-sm">{service.time_window}</span>
+              </div>
+            )}
+
+            {agentDisplay && (
+              <div className="flex items-center gap-2 text-gray-600">
+                <User className="h-4 w-4 shrink-0" />
+                <span className="text-sm">Agente: {agentDisplay}</span>
               </div>
             )}
 
