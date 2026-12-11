@@ -29,7 +29,6 @@ CREATE OR REPLACE FUNCTION public.save_route_atomic(
 RETURNS public.routes
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
 AS $$
 DECLARE
   v_clean_name text;
@@ -307,7 +306,6 @@ CREATE OR REPLACE FUNCTION public.cancel_route_release_services(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
 AS $$
 DECLARE
   v_route public.routes%ROWTYPE;
@@ -373,7 +371,6 @@ CREATE OR REPLACE FUNCTION public.cancel_service_atomic(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY INVOKER
-SET search_path = public
 AS $$
 DECLARE
   v_affected_route_ids uuid[] := ARRAY[]::uuid[];
@@ -456,13 +453,10 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.save_route_atomic(uuid, timestamptz, text, uuid, text, timestamptz, public.location_type, uuid, public.location_type, uuid, numeric, numeric, uuid[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.save_route_atomic(uuid, timestamptz, text, uuid, text, timestamptz, public.location_type, uuid, public.location_type, uuid, numeric, numeric, uuid[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.save_route_atomic(uuid, timestamptz, text, uuid, text, timestamptz, public.location_type, uuid, public.location_type, uuid, numeric, numeric, uuid[]) TO PUBLIC, anon, authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.cancel_route_release_services(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.cancel_route_release_services(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_route_release_services(uuid) TO PUBLIC, anon, authenticated, service_role;
 
-REVOKE ALL ON FUNCTION public.cancel_service_atomic(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.cancel_service_atomic(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_service_atomic(uuid) TO PUBLIC, anon, authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';
