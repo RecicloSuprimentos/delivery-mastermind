@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { DriverStop, RouteActivityLog, RouteProgressSummary } from "@/types/driver";
+import { queryKeys } from "@/lib/queryKeys";
 
 export const useRoutesProgress = (routeIds: string[]) => {
   const sortedIds = [...routeIds].sort();
 
   return useQuery<Record<string, RouteProgressSummary>>({
-    queryKey: ["routes-progress", sortedIds.join(",")],
+    queryKey: queryKeys.routes.progress(sortedIds.join(",")),
     queryFn: async () => {
       if (sortedIds.length === 0) return {};
 
@@ -31,7 +32,8 @@ export const useRoutesProgress = (routeIds: string[]) => {
     },
     enabled: sortedIds.length > 0,
     refetchInterval: 15000,
-    staleTime: 5000,
+    refetchOnMount: "always",
+    staleTime: 0,
   });
 };
 
@@ -60,7 +62,7 @@ export interface AdminRouteMonitorDetails {
 
 export const useAdminRouteDetails = (routeId: string | null, enabled: boolean) => {
   return useQuery<AdminRouteMonitorDetails>({
-    queryKey: ["admin-route-details", routeId],
+    queryKey: queryKeys.routes.adminDetails(routeId),
     queryFn: async () => {
       const {
         data: { session },

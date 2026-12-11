@@ -1,8 +1,5 @@
-
 import type { Service } from "@/types/routes";
 import { useToast } from "@/components/ui/use-toast";
-import { supabase } from "@/integrations/supabase/client";
-import { useRouteStopsMutations } from "@/hooks/routes/mutations/useRouteStopsMutations";
 
 interface UseRouteStopsProps {
   services: Service[];
@@ -22,86 +19,58 @@ export const useRouteStops = ({
   selectedEndService,
 }: UseRouteStopsProps) => {
   const { toast } = useToast();
-  const { removeServiceFromRoute } = useRouteStopsMutations();
 
   const getAvailableServices = () => {
     return services.filter(
-      service => 
-        !selectedStops.find(s => s.id === service.id) &&
+      (service) =>
+        service.status !== "cancelled" &&
+        !selectedStops.find((s) => s.id === service.id) &&
         service.id !== selectedStartService &&
         service.id !== selectedEndService
     );
   };
 
   const handleAddStop = (service: Service) => {
-    if (!selectedStops.find(s => s.id === service.id) && !disabled) {
+    if (!selectedStops.find((s) => s.id === service.id) && !disabled) {
       onStopsChange([...selectedStops, service]);
     }
   };
 
   const handleAddAllStops = () => {
     if (disabled) return;
-    
+
     const availableServices = getAvailableServices();
-    
     onStopsChange([...selectedStops, ...availableServices]);
   };
 
-  const handleRemoveStop = async (serviceId: string) => {
+  /**
+   * Mantém a remoção de parada como rascunho local consistente com
+   * adicionar/reordenar/inverter. A gravação real acontece atomicamente ao clicar em Salvar.
+   */
+  const handleRemoveStop = (serviceId: string) => {
     if (disabled) return;
 
-    try {
-      // Primeiro remove o serviço da lista de paradas
-      const updatedStops = selectedStops.filter(s => s.id !== serviceId);
-      onStopsChange(updatedStops);
+    const targetStop = selectedStops.find((s) => s.id === serviceId);
+    if (!targetStop) return;
 
-      // Depois atualiza o status do serviço para not-assigned
-      const { error } = await supabase
-        .from('services')
-        .update({ status: 'not-assigned', assigned_to: null })
-        .eq('id', serviceId);
-
-      if (error) {
-        console.error("Erro ao atualizar status do serviço:", error);
-        // Reverte a remoção em caso de erro
-        onStopsChange(selectedStops);
-        toast({
-          title: "Erro",
-          description: "Não foi possível remover o serviço da rota.",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      // Remover o serviço da rota no banco de dados
-      await removeServiceFromRoute(serviceId);
-
+    if (targetStop.status === "in-transit" || targetStop.status === "completed") {
       toast({
-        title: "Sucesso",
-        description: "Serviço removido da rota com sucesso.",
-      });
-    } catch (error) {
-      console.error("Erro ao remover serviço:", error);
-      // Reverte a remoção em caso de erro
-      onStopsChange(selectedStops);
-      toast({
-        title: "Erro",
-        description: "Ocorreu um erro ao remover o serviço da rota.",
+        title: "Operação não permitida",
+        description: "Não é possível remover uma parada que já está em trânsito ou concluída.",
         variant: "destructive",
       });
+      return;
     }
+
+    onStopsChange(selectedStops.filter((s) => s.id !== serviceId));
   };
 
   const handleInvertStops = () => {
     if (!disabled && selectedStops.length > 1) {
-      // Separa os serviços completados dos não completados
-      const completedStops = selectedStops.filter(stop => stop.status === "completed");
-      const pendingStops = selectedStops.filter(stop => stop.status !== "completed");
-      
-      // Inverte apenas os serviços pendentes
+      const completedStops = selectedStops.filter((stop) => stop.status === "completed");
+      const pendingStops = selectedStops.filter((stop) => stop.status !== "completed");
+
       const invertedPendingStops = [...pendingStops].reverse();
-      
-      // Combina os serviços completados com os pendentes invertidos
       onStopsChange([...completedStops, ...invertedPendingStops]);
     }
   };

@@ -5,6 +5,7 @@ import { calculateRoute } from "@/components/routes/map/mapDirectionsUtils";
 import { logDirectionsMetrics, getMetrics } from "@/utils/directionsMetrics";
 import { calculateDirectionsKey } from "@/utils/directionsCache";
 import type { DirectionsKey } from "@/types/directions";
+import { queryKeys } from "@/lib/queryKeys";
 
 export const useDirectionsCache = (
   directionsService: google.maps.DirectionsService,
@@ -32,7 +33,7 @@ export const useDirectionsCache = (
   const debouncedPrefetch = debounce((key: string) => {
     const parsedKey: DirectionsKey = JSON.parse(key);
     queryClient.prefetchQuery({
-      queryKey: ["directions", key],
+      queryKey: queryKeys.directions.byKey(key),
       queryFn: async () => {
         const startTime = performance.now();
         const result = await calculateRoute(
@@ -62,12 +63,12 @@ export const useDirectionsCache = (
   }, 1000);
 
   const { data: directions, isLoading } = useQuery({
-    queryKey: ["directions", cacheKey],
+    queryKey: queryKeys.directions.byKey(cacheKey),
     queryFn: async () => {
       if (!cacheKey) return null;
       
       const startTime = performance.now();
-      const cachedData = queryClient.getQueryData(["directions", cacheKey]);
+      const cachedData = queryClient.getQueryData(queryKeys.directions.byKey(cacheKey));
       
       if (cachedData) {
         logDirectionsMetrics({

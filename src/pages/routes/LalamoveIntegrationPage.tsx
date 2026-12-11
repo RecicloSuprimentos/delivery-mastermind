@@ -110,7 +110,7 @@ const LalamoveIntegrationPage = () => {
 
   // Busca as configurações da base operacional
   const { data: settings } = useQuery({
-    queryKey: ["system_settings"],
+    queryKey: ["systemSettings"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("system_settings")

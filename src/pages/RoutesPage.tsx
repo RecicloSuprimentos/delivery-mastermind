@@ -1,7 +1,10 @@
 import { Navigation } from "@/components/Navigation";
 import { RoutesList } from "@/components/routes/RoutesList";
+import { useRealtimeServices } from "@/hooks/useRealtimeServices";
 
 const RoutesPage = () => {
+  useRealtimeServices();
+
   return (
     <div className="min-h-screen bg-vibe-bg">
       <Navigation />

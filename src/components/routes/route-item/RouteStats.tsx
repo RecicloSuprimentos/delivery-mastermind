@@ -5,6 +5,7 @@ import { Route } from "@/types/routes";
 import { formatDuration, formatIntervalDuration } from "./utils";
 import { statusTranslations } from "../RoutePrintService";
 import { formatAgentDisplay } from "@/utils/agentDisplay";
+import { queryKeys } from "@/lib/queryKeys";
 
 interface RouteStatsProps {
   route: Route;
@@ -12,7 +13,7 @@ interface RouteStatsProps {
 
 export const RouteStats = ({ route }: RouteStatsProps) => {
   const { data: realStats } = useQuery({
-    queryKey: ["route-stats", route.id],
+    queryKey: queryKeys.routes.stats(route.id),
     queryFn: async () => {
       const { data, error } = await supabase
         .rpc('calculate_route_distance', {

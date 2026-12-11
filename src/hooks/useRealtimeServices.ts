@@ -2,10 +2,11 @@ import { useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { debounce } from "lodash-es";
+import { queryKeys } from "@/lib/queryKeys";
 
 /**
  * Hook centralizado para gerenciar atualizações em tempo real dos serviços e rotas.
- * Unifica invalidações de Kanban, Dashboard e progresso de rotas com debounce.
+ * Unifica invalidações de Kanban, Dashboard, formulários e progresso de rotas com debounce.
  */
 export const useRealtimeServices = () => {
   const queryClient = useQueryClient();
@@ -13,9 +14,11 @@ export const useRealtimeServices = () => {
   const debouncedInvalidateServices = useMemo(
     () =>
       debounce(() => {
-        queryClient.invalidateQueries({ queryKey: ["services"] });
-        queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
-        queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.services.all });
+        queryClient.invalidateQueries({ queryKey: queryKeys.services.kanban });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.availableServicesPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.services.routeAgentPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.statsPrefix });
       }, 300),
     [queryClient]
   );
@@ -23,9 +26,13 @@ export const useRealtimeServices = () => {
   const debouncedInvalidateRoutes = useMemo(
     () =>
       debounce(() => {
-        queryClient.invalidateQueries({ queryKey: ["routes"] });
-        queryClient.invalidateQueries({ queryKey: ["routes-progress"] });
-        queryClient.invalidateQueries({ queryKey: ["services-agents"] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.all });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.detailPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.availableServicesPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.statsPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.progressPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.routes.adminDetailsPrefix });
+        queryClient.invalidateQueries({ queryKey: queryKeys.services.agentsPrefix });
       }, 400),
     [queryClient]
   );
@@ -33,7 +40,7 @@ export const useRealtimeServices = () => {
   const debouncedInvalidateAgents = useMemo(
     () =>
       debounce(() => {
-        queryClient.invalidateQueries({ queryKey: ["agents-data"] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.agents.dataPrefix });
       }, 500),
     [queryClient]
   );
@@ -96,6 +103,7 @@ export const useRealtimeServices = () => {
           if (fallbackInterval) clearInterval(fallbackInterval);
           fallbackInterval = setInterval(() => {
             debouncedInvalidateServices();
+            debouncedInvalidateRoutes();
             debouncedInvalidateAgents();
           }, 10000);
         } else if (status === "SUBSCRIBED" && fallbackInterval) {

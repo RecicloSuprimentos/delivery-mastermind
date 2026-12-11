@@ -1,10 +1,11 @@
 ﻿import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Service } from "@/types/routes";
+import { queryKeys } from "@/lib/queryKeys";
 
-export const useRouteData = (routeId?: string) => {
+export const useRouteData = (routeId?: string | null) => {
   const { data: agents } = useQuery({
-    queryKey: ["agents"],
+    queryKey: queryKeys.agents.all,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("system_users")
@@ -14,12 +15,19 @@ export const useRouteData = (routeId?: string) => {
       if (error) throw error;
       return data;
     },
+    staleTime: 60_000,
   });
 
-  const { data: services } = useQuery({
-    queryKey: ["available_services", routeId],
+  const {
+    data: services,
+    isLoading: isServicesLoading,
+    isFetching: isServicesFetching,
+    isFetchedAfterMount: isServicesFetchedAfterMount,
+    refetch: refetchServices,
+  } = useQuery({
+    queryKey: queryKeys.routes.availableServices(routeId),
     queryFn: async () => {
-      // Busca servicos nao-atribuidos
+      // Busca serviços não-atribuídos
       const { data: notAssigned, error } = await supabase
         .from("services")
         .select("*")
@@ -29,7 +37,7 @@ export const useRouteData = (routeId?: string) => {
 
       let extraServices: Service[] = [];
 
-      // Se estiver editando uma rota existente, busca tambem os servicos ja vinculados a ela
+      // Se estiver editando uma rota existente, busca também os serviços ativos vinculados a ela
       if (routeId) {
         const { data: routeData } = await supabase
           .from("routes")
@@ -46,17 +54,14 @@ export const useRouteData = (routeId?: string) => {
         if (routeData) {
           const idsToFetch: string[] = [];
 
-          // Paradas intermediarias
-          routeData.route_stops?.forEach((s: any) => {
+          routeData.route_stops?.forEach((s: { service_id?: string | null }) => {
             if (s.service_id) idsToFetch.push(s.service_id);
           });
 
-          // Servico de Inicio
           if (routeData.start_location_type === "service" && routeData.start_location_reference) {
             idsToFetch.push(routeData.start_location_reference);
           }
 
-          // Servico de Fim
           if (routeData.end_location_type === "service" && routeData.end_location_reference) {
             idsToFetch.push(routeData.end_location_reference);
           }
@@ -65,7 +70,8 @@ export const useRouteData = (routeId?: string) => {
             const { data: assigned } = await supabase
               .from("services")
               .select("*")
-              .in("id", idsToFetch);
+              .in("id", idsToFetch)
+              .neq("status", "cancelled");
 
             if (assigned) extraServices = assigned as Service[];
           }
@@ -73,19 +79,21 @@ export const useRouteData = (routeId?: string) => {
       }
 
       // Mesclar evitando duplicatas
-      const all = [...(notAssigned as Service[] || [])];
-      extraServices.forEach(svc => {
-        if (!all.find(s => s.id === svc.id)) {
+      const all = [...((notAssigned as Service[]) || [])];
+      extraServices.forEach((svc) => {
+        if (!all.find((s) => s.id === svc.id)) {
           all.push(svc);
         }
       });
 
       return all;
     },
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const { data: settings } = useQuery({
-    queryKey: ["system_settings"],
+    queryKey: queryKeys.settings.system,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("system_settings")
@@ -101,5 +109,9 @@ export const useRouteData = (routeId?: string) => {
     agents,
     services,
     settings,
+    isServicesLoading,
+    isServicesFetching,
+    isServicesFetchedAfterMount,
+    refetchServices,
   };
 };

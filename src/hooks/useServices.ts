@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useRouteStopsMutations } from "./routes/mutations/useRouteStopsMutations";
+import { queryKeys } from "@/lib/queryKeys";
+import { invalidateRouteAndServiceQueries } from "@/utils/routeQueryInvalidation";
 
 export const useServices = () => {
   const { toast } = useToast();
@@ -10,7 +12,7 @@ export const useServices = () => {
   const { removeServiceFromRoute } = useRouteStopsMutations();
 
   const { data: services, isLoading } = useQuery({
-    queryKey: ["services"],
+    queryKey: queryKeys.services.all,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("services")
@@ -25,17 +27,14 @@ export const useServices = () => {
 
   const deleteService = useMutation({
     mutationFn: async (serviceId: string) => {
-      const { error } = await supabase
-        .from("services")
-        .update({ status: "cancelled" })
-        .eq("id", serviceId);
+      const { error } = await supabase.rpc("cancel_service_atomic", {
+        p_service_id: serviceId,
+      });
 
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["services"] });
-      queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    onSuccess: async () => {
+      await invalidateRouteAndServiceQueries(queryClient, { includeAgentsData: true });
       toast({
         title: "Sucesso",
         description: "Serviço cancelado com sucesso",
@@ -74,11 +73,8 @@ export const useServices = () => {
 
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["services"] });
-      queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
-      queryClient.invalidateQueries({ queryKey: ["routes"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    onSuccess: async () => {
+      await invalidateRouteAndServiceQueries(queryClient, { includeAgentsData: true });
       toast({
         title: "Sucesso",
         description: "Status do serviço atualizado com sucesso",

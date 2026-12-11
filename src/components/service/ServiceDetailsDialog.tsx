@@ -14,6 +14,7 @@ import {
 } from "@/utils/completionTemplate";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { queryKeys } from "@/lib/queryKeys";
 
 interface ServiceDetailsDialogProps {
   service: Service | null;
@@ -37,7 +38,7 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
   });
 
   const { data: routeAgentInfo } = useQuery({
-    queryKey: ["service-route-agent", service?.id],
+    queryKey: queryKeys.services.routeAgent(service?.id),
     enabled: isOpen && !!service?.id && service.status !== "not-assigned",
     queryFn: async () => {
       const { data, error } = await supabase

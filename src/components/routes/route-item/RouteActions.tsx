@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Printer, Eye, Edit, Check, X, Truck, Clipboard, ClipboardCheck, QrCode, Activity } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -9,6 +10,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { copyRouteToClipboard } from "@/components/routes/RoutePrintService";
 import { RouteTokenModal } from "@/components/driver/RouteTokenModal";
+import { invalidateRouteAndServiceQueries } from "@/utils/routeQueryInvalidation";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,6 +32,7 @@ interface RouteActionsProps {
 
 export const RouteActions = ({ route, onPrint, onOpenMonitor, onTokenChanged }: RouteActionsProps) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { updateRouteStatus } = useRoutes();
   const { toast } = useToast();
   const [isCopied, setIsCopied] = useState(false);
@@ -66,54 +69,21 @@ export const RouteActions = ({ route, onPrint, onOpenMonitor, onTokenChanged }: 
 
   const handleCancelRouteKeepServices = async () => {
     try {
-      // 1. Buscar todos os serviços intermediários da rota
-      const { data: routeStops, error: stopsError } = await supabase
-        .from('route_stops')
-        .select('service_id')
-        .eq('route_id', route.id);
-        
-      if (stopsError) throw stopsError;
+      const { error } = await supabase.rpc('cancel_route_release_services', {
+        p_route_id: route.id,
+      });
 
-      const stopServiceIds = routeStops.map(stop => stop.service_id);
-      
-      const serviceIds = Array.from(new Set([
-        ...stopServiceIds,
-        route.start_location_type === 'service' ? route.start_location_reference : null,
-        route.end_location_type === 'service' ? route.end_location_reference : null
-      ].filter(Boolean) as string[]));
+      if (error) throw error;
 
-      if (serviceIds.length > 0) {
-        // 2. Atualizar serviços para 'not-assigned'
-        const { error: updateError } = await supabase
-          .from('services')
-          .update({ status: 'not-assigned' })
-          .in('id', serviceIds);
-          
-        if (updateError) throw updateError;
-        
-        // 3. Deletar as paradas da rota
-        const { error: deleteError } = await supabase
-          .from('route_stops')
-          .delete()
-          .eq('route_id', route.id);
-          
-        if (deleteError) throw deleteError;
-      }
-      
-      // 4. Atualizar a rota para cancelada
-      const { error: routeError } = await supabase
-        .from('routes')
-        .update({ status: 'cancelled' })
-        .eq('id', route.id);
-
-      if (routeError) throw routeError;
+      await invalidateRouteAndServiceQueries(queryClient, {
+        routeId: route.id,
+        includeAgentsData: true,
+      });
 
       toast({
         title: "Sucesso",
         description: "Rota cancelada e serviços liberados com sucesso",
       });
-
-      window.location.reload();
     } catch (error) {
       console.error("Error cancelling route and keeping services:", error);
       toast({
@@ -132,13 +102,15 @@ export const RouteActions = ({ route, onPrint, onOpenMonitor, onTokenChanged }: 
 
       if (error) throw error;
 
+      await invalidateRouteAndServiceQueries(queryClient, {
+        routeId: route.id,
+        includeAgentsData: true,
+      });
+
       toast({
         title: "Sucesso",
         description: "Rota e serviços cancelados com sucesso",
       });
-
-      // Atualizar a lista de rotas
-      window.location.reload();
     } catch (error) {
       console.error("Error cancelling route:", error);
       toast({

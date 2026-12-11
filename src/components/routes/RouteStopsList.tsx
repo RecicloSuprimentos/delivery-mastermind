@@ -14,6 +14,7 @@ interface RouteStopsListProps {
   disabled?: boolean;
   selectedStartService?: string;
   selectedEndService?: string;
+  isLoadingServices?: boolean;
 }
 
 export const RouteStopsList = ({ 
@@ -25,6 +26,7 @@ export const RouteStopsList = ({
   disabled,
   selectedStartService,
   selectedEndService,
+  isLoadingServices = false,
 }: RouteStopsListProps) => {
   const {
     handleAddStop,
@@ -129,14 +131,24 @@ export const RouteStopsList = ({
 
       <div className="space-y-2">
         <h3 className="text-sm font-medium text-gray-500">Serviços Disponíveis</h3>
-        {availableServices.map(service => (
-          <AvailableServiceItem
-            key={service.id}
-            service={service}
-            onAdd={handleAddStop}
-            disabled={disabled}
-          />
-        ))}
+        {isLoadingServices ? (
+          <div className="p-4 text-sm text-gray-500 bg-gray-50 rounded-lg border border-gray-200">
+            Sincronizando serviços disponíveis...
+          </div>
+        ) : availableServices.length === 0 ? (
+          <div className="p-4 text-sm text-gray-400 bg-gray-50 rounded-lg border border-dashed border-gray-200">
+            Nenhum serviço disponível no momento.
+          </div>
+        ) : (
+          availableServices.map(service => (
+            <AvailableServiceItem
+              key={service.id}
+              service={service}
+              onAdd={handleAddStop}
+              disabled={disabled}
+            />
+          ))
+        )}
       </div>
 
       <div className="flex items-center justify-between text-sm text-gray-500 border-t pt-4">

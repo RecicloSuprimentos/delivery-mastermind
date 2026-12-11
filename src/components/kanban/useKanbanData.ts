@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOptimizedServices } from "@/hooks/useOptimizedServices";
+import { invalidateRouteAndServiceQueries } from "@/utils/routeQueryInvalidation";
 
 /**
  * Hook otimizado para o KanbanBoard.
@@ -21,9 +22,7 @@ export const useKanbanData = (searchTerm: string) => {
   }, []);
 
   const fetchServices = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
-    queryClient.invalidateQueries({ queryKey: ["services"] });
-    queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+    void invalidateRouteAndServiceQueries(queryClient);
   }, [queryClient]);
 
   return {

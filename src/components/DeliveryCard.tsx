@@ -14,6 +14,7 @@ import {
   syncObservationsWithPrefix,
 } from "@/utils/completionTemplate";
 import { validateServiceForm } from "@/utils/serviceValidation";
+import { invalidateRouteAndServiceQueries } from "@/utils/routeQueryInvalidation";
 import AddressFields from "./AddressFields";
 import { CompletionTemplateSelector } from "./CompletionTemplateSelector";
 import CustomerInfoFields from "./CustomerInfoFields";
@@ -257,8 +258,7 @@ const DeliveryCard = ({ onSuccess, onClose }: DeliveryCardProps) => {
         throw error;
       }
 
-      await queryClient.invalidateQueries({ queryKey: ["services"] });
-      await queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
+      await invalidateRouteAndServiceQueries(queryClient, { includeAgentsData: true });
 
       toast({
         title: "Sucesso",

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { processService, ServiceData } from "@/utils/serviceProcessor";
+import { invalidateRouteAndServiceQueries } from "@/utils/routeQueryInvalidation";
 
 export const ApiIntegration = () => {
   const { toast } = useToast();
@@ -98,8 +99,7 @@ export const ApiIntegration = () => {
       // Limpar o campo caso pelo menos um tenha sido inserido com sucesso
       if (successful.length > 0) {
         setJsonData("");
-        queryClient.invalidateQueries({ queryKey: ["services"] });
-        queryClient.invalidateQueries({ queryKey: ["services-kanban"] });
+        await invalidateRouteAndServiceQueries(queryClient, { includeAgentsData: true });
       }
       
     } catch (error) {

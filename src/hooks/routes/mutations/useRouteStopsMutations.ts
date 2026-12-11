@@ -100,16 +100,18 @@ export const useRouteStopsMutations = () => {
 
     if (deleteError) throw deleteError;
 
-    // Depois, inserimos as paradas com a nova sequência
-    const { error: insertError } = await supabase
-      .from("route_stops")
-      .insert(stops.map(stop => ({
-        route_id: routeId,
-        service_id: stop.service_id,
-        sequence_number: stop.sequence_number,
-      })));
+    // Depois, inserimos as paradas com a nova sequência quando houver itens
+    if (stops.length > 0) {
+      const { error: insertError } = await supabase
+        .from("route_stops")
+        .insert(stops.map(stop => ({
+          route_id: routeId,
+          service_id: stop.service_id,
+          sequence_number: stop.sequence_number,
+        })));
 
-    if (insertError) throw insertError;
+      if (insertError) throw insertError;
+    }
   };
 
   return {

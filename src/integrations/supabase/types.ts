@@ -640,11 +640,41 @@ export type Database = {
         }
         Returns: undefined
       }
+      cancel_route_release_services: {
+        Args: {
+          p_route_id: string
+        }
+        Returns: undefined
+      }
+      cancel_service_atomic: {
+        Args: {
+          p_service_id: string
+        }
+        Returns: undefined
+      }
       extract_time_window: {
         Args: {
           observation_text: string
         }
         Returns: string
+      }
+      save_route_atomic: {
+        Args: {
+          p_route_id?: string | null
+          p_expected_updated_at?: string | null
+          p_name?: string | null
+          p_agent_id?: string | null
+          p_agent_alias?: string | null
+          p_start_time?: string | null
+          p_start_location_type?: Database["public"]["Enums"]["location_type"]
+          p_start_location_reference?: string | null
+          p_end_location_type?: Database["public"]["Enums"]["location_type"]
+          p_end_location_reference?: string | null
+          p_total_distance?: number | null
+          p_total_duration?: number | null
+          p_stop_service_ids?: string[]
+        }
+        Returns: Database["public"]["Tables"]["routes"]["Row"]
       }
       update_route_services_status:
         | {

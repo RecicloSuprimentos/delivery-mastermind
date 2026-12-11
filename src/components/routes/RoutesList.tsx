@@ -1,5 +1,5 @@
 
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { RouteListItem } from "./route-item";
 import { printRoute, statusTranslations } from "./RoutePrintService";
@@ -7,6 +7,7 @@ import type { Route } from "@/types/routes";
 import { useState, useEffect, useMemo } from "react";
 import { useInView } from "react-intersection-observer";
 import { useRoutesProgress } from "@/hooks/useRoutesProgress";
+import { queryKeys } from "@/lib/queryKeys";
 
 const filters = [
   { id: 'all_active', label: 'Ativas' },
@@ -30,8 +31,10 @@ export const RoutesList = () => {
     hasNextPage,
     isFetchingNextPage
   } = useInfiniteQuery({
-    queryKey: ["routes", statusFilter],
+    queryKey: queryKeys.routes.list(statusFilter),
     initialPageParam: 0,
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: async ({ pageParam = 0 }) => {
       console.log("Iniciando busca de rotas...", { statusFilter, pageParam });
       
@@ -91,35 +94,9 @@ export const RoutesList = () => {
     }
   }, [inView, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const routes = data?.pages.flatMap((page) => page) || [];
+  const routes = useMemo(() => data?.pages.flatMap((page) => page) || [], [data]);
   const routeIds = useMemo(() => routes.map((r) => r.id), [routes]);
   const { data: progressMap, refetch: refetchProgress } = useRoutesProgress(routeIds);
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    const channel = supabase
-      .channel("routes-admin-live")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "routes" },
-        () => {
-          queryClient.invalidateQueries({ queryKey: ["routes"] });
-          refetchProgress();
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "services" },
-        () => {
-          refetchProgress();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [queryClient, refetchProgress]);
 
   return (
     <div className="space-y-4 pb-10">

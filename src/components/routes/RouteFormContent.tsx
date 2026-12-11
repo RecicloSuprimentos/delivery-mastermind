@@ -34,6 +34,7 @@ interface RouteFormContentProps {
   isViewMode?: boolean;
   routeStatus?: string;
   originalStops?: Service[];
+  isLoadingServices?: boolean;
 }
 
 export const RouteFormContent = ({
@@ -64,6 +65,7 @@ export const RouteFormContent = ({
   isViewMode,
   routeStatus,
   originalStops = [],
+  isLoadingServices = false,
 }: RouteFormContentProps) => {
   const { toast } = useToast();
   const { shouldOptimize, handleOptimize, resetOptimization } = useRouteFormState();
@@ -130,6 +132,7 @@ export const RouteFormContent = ({
           disabled={isViewMode || isCompleted}
           selectedStartService={selectedStartService}
           selectedEndService={selectedEndService}
+          isLoadingServices={isLoadingServices}
         />
       </div>
 
