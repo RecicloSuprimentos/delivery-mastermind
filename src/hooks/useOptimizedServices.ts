@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Service, ValidStatus } from "@/types/services";
 import type { CompletionTemplate } from "@/types/driver";
+import { filterServicesBySearchTerm } from "@/utils/serviceSearch";
 
 interface ServiceAgentRelation {
   id: string;
@@ -138,19 +139,7 @@ export const useOptimizedServices = (searchTerm: string = "") => {
   }, [rawServices, legacyAgentsMap]);
 
   const filteredServices = useMemo(() => {
-    if (!searchTerm.trim()) return services;
-
-    const term = searchTerm.toLowerCase().trim();
-    return services.filter((service) => {
-      return (
-        (service.service_id?.toLowerCase() || "").includes(term) ||
-        (service.customer_name?.toLowerCase() || "").includes(term) ||
-        (service.address?.toLowerCase() || "").includes(term) ||
-        (service.phone?.toLowerCase() || "").includes(term) ||
-        (service.email?.toLowerCase() || "").includes(term) ||
-        (service.observations?.toLowerCase() || "").includes(term)
-      );
-    });
+    return filterServicesBySearchTerm(services, searchTerm);
   }, [services, searchTerm]);
 
   const servicesByStatus = useMemo(() => {

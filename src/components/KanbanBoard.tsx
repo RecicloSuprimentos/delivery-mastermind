@@ -12,6 +12,7 @@ import { useKanbanData } from "./kanban/useKanbanData";
 import { useRealtimeServices } from "@/hooks/useRealtimeServices";
 import { CustomDateRange, PeriodOption } from "./kanban/CompletedPeriodFilter";
 import type { Service } from "@/types/services";
+import { hasEffectiveSearchTerm } from "@/utils/serviceSearch";
 
 interface KanbanBoardProps {
   searchTerm: string;
@@ -81,9 +82,11 @@ const KanbanBoardInner = ({ searchTerm }: KanbanBoardProps) => {
     }
   }, [completedPeriod, customDateRange]);
 
+  const hasActiveSearch = hasEffectiveSearchTerm(searchTerm);
+
   const completedServices = useMemo(() => {
     const completed = servicesByStatus.completed || [];
-    if (searchTerm) return completed;
+    if (hasActiveSearch) return completed;
 
     return completed.filter((service: Service) =>
       matchesPeriod(
@@ -92,11 +95,11 @@ const KanbanBoardInner = ({ searchTerm }: KanbanBoardProps) => {
         customDateRange
       )
     );
-  }, [servicesByStatus.completed, searchTerm, completedPeriod, customDateRange]);
+  }, [servicesByStatus.completed, hasActiveSearch, completedPeriod, customDateRange]);
 
   const failedServices = useMemo(() => {
     const cancelled = servicesByStatus.cancelled || [];
-    if (searchTerm) return cancelled;
+    if (hasActiveSearch) return cancelled;
 
     return cancelled.filter((service: Service) =>
       matchesPeriod(
@@ -105,7 +108,7 @@ const KanbanBoardInner = ({ searchTerm }: KanbanBoardProps) => {
         customDateRange
       )
     );
-  }, [servicesByStatus.cancelled, searchTerm, completedPeriod, customDateRange]);
+  }, [servicesByStatus.cancelled, hasActiveSearch, completedPeriod, customDateRange]);
 
   const columns = useMemo(() => {
     const baseColumns = [
