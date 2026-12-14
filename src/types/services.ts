@@ -41,5 +41,6 @@ export interface Service {
     reason?: string;
     observations?: string;
     completedAt?: string;
+    podPhotoUrl?: string;
   };
 }

@@ -13,6 +13,7 @@ import { useRealtimeServices } from "@/hooks/useRealtimeServices";
 import { CustomDateRange, PeriodOption } from "./kanban/CompletedPeriodFilter";
 import type { Service } from "@/types/services";
 import { hasEffectiveSearchTerm } from "@/utils/serviceSearch";
+import { mergeFinalizedServices } from "@/utils/kanbanFinalized";
 
 interface KanbanBoardProps {
   searchTerm: string;
@@ -110,21 +111,20 @@ const KanbanBoardInner = ({ searchTerm }: KanbanBoardProps) => {
     );
   }, [servicesByStatus.cancelled, hasActiveSearch, completedPeriod, customDateRange]);
 
-  const columns = useMemo(() => {
-    const baseColumns = [
+  const finalizedServices = useMemo(() => {
+    return mergeFinalizedServices(completedServices, failedServices);
+  }, [completedServices, failedServices]);
+
+  const columns = useMemo(
+    () => [
       { id: "not-assigned", title: "Não Atribuído" },
       { id: "assigned", title: "Atribuído" },
       { id: "accepted", title: "Aceito" },
       { id: "in-transit", title: "Em deslocamento" },
       { id: "completed", title: completedTitle },
-    ];
-
-    if (failedServices.length > 0) {
-      baseColumns.push({ id: "cancelled", title: "Ocorrências" });
-    }
-
-    return baseColumns;
-  }, [completedTitle, failedServices.length]);
+    ],
+    [completedTitle]
+  );
 
   const handlePeriodChange = (period: PeriodOption, range?: CustomDateRange) => {
     setCompletedPeriod(period);
@@ -143,11 +143,10 @@ const KanbanBoardInner = ({ searchTerm }: KanbanBoardProps) => {
             title={column.title}
             services={
               column.id === "completed"
-                ? completedServices
-                : column.id === "cancelled"
-                ? failedServices
+                ? finalizedServices
                 : servicesByStatus[column.id] || []
             }
+            failedCount={column.id === "completed" ? failedServices.length : 0}
             selectedServices={selectedServices}
             onServiceSelect={handleServiceSelect}
             onServiceUpdate={fetchServices}

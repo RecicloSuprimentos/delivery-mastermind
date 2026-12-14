@@ -1,11 +1,12 @@
 import { useState, memo } from "react";
-import { Check, ChevronDown, ChevronUp, SendToBack, PackageCheck } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, SendToBack, PackageCheck, XCircle, Camera } from "lucide-react";
 import { Card } from "./ui/card";
 import { Button } from "./ui/button";
 import { ServiceCardActions } from "./service/ServiceCardActions";
 import { ServiceCardDetails } from "./service/ServiceCardDetails";
 import { ServiceDetailsDialog } from "./service/ServiceDetailsDialog";
 import { useServices } from "@/hooks/useServices";
+import { isDeliveryFailureService } from "@/utils/kanbanFinalized";
 import type { Service } from "@/types/services";
 import {
   AlertDialog,
@@ -61,9 +62,9 @@ const ServiceCard = memo(({ service, onUpdate, isSelected, onSelect }: ServiceCa
   };
 
   const handleCardClick = (e: React.MouseEvent) => {
-    // Evita abrir o modal se o usuário clicou em um botão (checkbox, ações, expandir) ou dentro do dropdown
+    // Evita abrir o modal se o usuário clicou em um botão, link ou item de menu
     const target = e.target as HTMLElement;
-    if (target.closest('button') || target.closest('[role="menuitem"]')) {
+    if (target.closest('button') || target.closest('a') || target.closest('[role="menuitem"]')) {
       return;
     }
     setIsModalOpen(true);
@@ -73,16 +74,23 @@ const ServiceCard = memo(({ service, onUpdate, isSelected, onSelect }: ServiceCa
   const Icon = isCollection ? SendToBack : PackageCheck;
   const iconColor = isCollection ? "text-blue-600" : "text-green-600";
   const showSelectButton = service.status === "not-assigned";
+  const isDeliveryFailure = isDeliveryFailureService(service);
 
   return (
     <>
       <Card 
-        className={`overflow-hidden transition-all duration-200 border-none shadow-sm hover:shadow-md cursor-pointer ${isSelected ? 'ring-2 ring-vibe-blue/50 bg-blue-50/30' : 'bg-white'}`}
+        className={`overflow-hidden transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer ${
+          isSelected
+            ? 'ring-2 ring-vibe-blue/50 bg-blue-50/30 border-none'
+            : isDeliveryFailure
+            ? 'bg-[#FFF5F6] border border-[#F8D0D6] border-l-4 border-l-vibe-stuck'
+            : 'border-none bg-white'
+        }`}
         onClick={handleCardClick}
       >
         <div className="p-3">
-          <div className="flex justify-between items-start">
-            <div className="flex items-center gap-1">
+          <div className="flex justify-between items-start gap-2">
+            <div className="flex items-center gap-1 min-w-0">
               {showSelectButton && (
                 <Button
                   variant="ghost"
@@ -93,16 +101,23 @@ const ServiceCard = memo(({ service, onUpdate, isSelected, onSelect }: ServiceCa
                   <Check className="h-4 w-4" />
                 </Button>
               )}
-              <div className={`${iconColor} flex items-center justify-center`}>
+              <div className={`${iconColor} flex items-center justify-center shrink-0`}>
                 <Icon className="h-4 w-4" />
               </div>
-              <div>
-                <div className="font-medium text-sm">
+              <div className="min-w-0">
+                <div className="font-medium text-sm truncate">
                   {service.type === "coleta" ? "COLETA" : "ENTREGA"} {service.service_id}
                 </div>
-                <div className="font-medium text-sm">{service.customer_name}</div>
+                <div className="font-medium text-sm truncate">{service.customer_name}</div>
               </div>
             </div>
+
+            {isDeliveryFailure && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-vibe-stuck px-2 py-0.5 text-[11px] font-semibold text-white shrink-0">
+                <XCircle className="h-3 w-3" />
+                Não realizado
+              </span>
+            )}
             
             {(service.status === "not-assigned" || service.status === "assigned") && (
               <ServiceCardActions
@@ -125,6 +140,19 @@ const ServiceCard = memo(({ service, onUpdate, isSelected, onSelect }: ServiceCa
             completionDetails={service.completion_details}
             failureDetails={service.failure_details}
           />
+
+          {isDeliveryFailure && !isExpanded && service.failure_details?.reason && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md bg-white/80 border border-[#F8D0D6] px-2 py-1 text-xs text-[#9E2235]">
+              <span className="truncate font-medium">
+                Motivo: {service.failure_details.reason}
+              </span>
+              {service.failure_details.podPhotoUrl && (
+                <span title="Possui foto da ocorrência" className="shrink-0">
+                  <Camera className="h-3.5 w-3.5 text-vibe-stuck" />
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-end mt-1">
             <button

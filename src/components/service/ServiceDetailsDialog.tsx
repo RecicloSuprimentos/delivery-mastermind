@@ -109,17 +109,27 @@ export const ServiceDetailsDialog = ({ service, isOpen, onClose }: ServiceDetail
     podPhotoUrl?: string;
   } | undefined;
 
+  const isDeliveryFailure = service.status === "cancelled" && Boolean(failureDetails);
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className={`${bgColor} border-0`}>
         <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-white rounded-full">
-              <Icon className="h-6 w-6" />
+          <div className="flex items-center justify-between gap-3 pr-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-white rounded-full">
+                <Icon className="h-6 w-6" />
+              </div>
+              <DialogTitle className="text-lg">
+                {service.type.toUpperCase()} #{service.service_id}
+              </DialogTitle>
             </div>
-            <DialogTitle className="text-lg">
-              {service.type.toUpperCase()} #{service.service_id}
-            </DialogTitle>
+            {isDeliveryFailure && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-vibe-stuck px-2.5 py-1 text-xs font-semibold text-white shrink-0">
+                <XCircle className="h-3.5 w-3.5" />
+                Não realizado
+              </span>
+            )}
           </div>
         </DialogHeader>
 

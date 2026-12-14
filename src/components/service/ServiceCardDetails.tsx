@@ -21,9 +21,10 @@ interface ServiceCardDetailsProps {
     swapCompleted?: boolean;
   };
   failureDetails?: {
-    reason: string;
+    reason?: string;
     observations?: string;
-    completedAt: string;
+    completedAt?: string;
+    podPhotoUrl?: string;
   };
 }
 
@@ -152,23 +153,38 @@ export const ServiceCardDetails = ({
 
           {/* Detalhes de falha */}
           {failureDetails && (
-            <div className="mt-3 space-y-2 border-t pt-2">
-              <div className="flex items-center gap-2 text-red-600">
+            <div className="mt-3 space-y-2 border-t border-[#F8D0D6] pt-2">
+              <div className="flex items-center gap-2 text-vibe-stuck font-medium">
                 <X className="h-4 w-4 shrink-0" />
                 <span className="text-sm">
-                  Cancelado em {formatDate(failureDetails.completedAt)}
+                  Não realizado em {formatDate(failureDetails.completedAt)}
                 </span>
               </div>
               
-              <div className="text-sm text-gray-600">
-                Motivo: {failureDetails.reason}
-              </div>
+              {failureDetails.reason && (
+                <div className="text-sm text-gray-700">
+                  Motivo: {failureDetails.reason}
+                </div>
+              )}
 
               {failureDetails.observations && (
                 <div className="flex items-start gap-2 text-gray-600">
                   <FileEdit className="h-4 w-4 mt-1 shrink-0" />
                   <span className="text-sm">{failureDetails.observations}</span>
                 </div>
+              )}
+
+              {failureDetails.podPhotoUrl && (
+                <a
+                  href={failureDetails.podPhotoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline"
+                >
+                  <Camera className="h-4 w-4 shrink-0" />
+                  Ver foto da ocorrência
+                </a>
               )}
             </div>
           )}

@@ -7,6 +7,7 @@ interface OptimizedKanbanColumnProps {
   id: string;
   title: string;
   services: Service[];
+  failedCount?: number;
   selectedServices: string[];
   onServiceSelect: (serviceId: string) => void;
   onServiceUpdate: () => void;
@@ -22,7 +23,6 @@ const getVibeColors = (id: string) => {
     case 'accepted': return { header: 'border-t-vibe-purple', badge: 'bg-vibe-purple text-white' };
     case 'in-transit': return { header: 'border-t-vibe-working', badge: 'bg-vibe-working text-white' };
     case 'completed': return { header: 'border-t-vibe-done', badge: 'bg-vibe-done text-white' };
-    case 'cancelled': return { header: 'border-t-vibe-stuck', badge: 'bg-vibe-stuck text-white' };
     default: return { header: 'border-t-gray-300', badge: 'bg-gray-300 text-white' };
   }
 };
@@ -35,6 +35,7 @@ export const OptimizedKanbanColumn = memo(({
   id,
   title,
   services,
+  failedCount = 0,
   selectedServices,
   onServiceSelect,
   onServiceUpdate,
@@ -46,11 +47,19 @@ export const OptimizedKanbanColumn = memo(({
 
   return (
     <div className="flex-1 min-w-[220px] max-w-[350px] flex flex-col">
-      <div className={`flex items-center justify-between mb-4 pb-2 border-t-4 pt-3 ${colors.header} bg-transparent`}>
-        <h2 className="font-bold text-[15px] text-gray-800 tracking-tight flex items-center gap-1">
+      <div className={`flex items-center justify-between mb-4 pb-2 border-t-4 pt-3 ${colors.header} bg-transparent gap-2`}>
+        <h2 className="font-bold text-[15px] text-gray-800 tracking-tight flex items-center gap-1 truncate">
           {title}
         </h2>
-        <div className="flex items-center">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {id === "completed" && failedCount > 0 && (
+            <span
+              className="bg-vibe-stuck/15 text-vibe-stuck text-[11px] px-2 py-0.5 rounded-full font-semibold"
+              title={`${failedCount} serviço(s) não realizado(s) neste período`}
+            >
+              {failedCount} não realiz.
+            </span>
+          )}
           <span className={`${colors.badge} text-xs px-2.5 py-0.5 rounded-full font-bold shadow-sm`}>
             {services.length}
           </span>
