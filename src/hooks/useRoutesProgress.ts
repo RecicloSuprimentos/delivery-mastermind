@@ -5,7 +5,7 @@ import type { Route } from "@/types/routes";
 import { queryKeys } from "@/lib/queryKeys";
 
 export const useRoutesProgress = (routeIds: string[]) => {
-  const sortedIds = [...routeIds].sort();
+  const sortedIds = Array.from(new Set(routeIds)).sort();
 
   return useQuery<Record<string, RouteProgressSummary>>({
     queryKey: queryKeys.routes.progress(sortedIds.join(",")),
@@ -16,7 +16,9 @@ export const useRoutesProgress = (routeIds: string[]) => {
         data: { session },
       } = await supabase.auth.getSession();
 
-      if (!session?.access_token) return {};
+      if (!session?.access_token) {
+        throw new Error("Sessão ausente para carregar progresso das rotas.");
+      }
 
       const res = await fetch("/api/driver/admin/routes-progress", {
         method: "POST",
@@ -27,9 +29,12 @@ export const useRoutesProgress = (routeIds: string[]) => {
         body: JSON.stringify({ route_ids: sortedIds }),
       });
 
-      if (!res.ok) return {};
-      const json = await res.json();
-      return (json.progress || {}) as Record<string, RouteProgressSummary>;
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || typeof json.progress !== "object") {
+        throw new Error(json?.error || `Falha ao buscar progresso das rotas (${res.status}).`);
+      }
+
+      return json.progress as Record<string, RouteProgressSummary>;
     },
     enabled: sortedIds.length > 0,
     placeholderData: keepPreviousData,

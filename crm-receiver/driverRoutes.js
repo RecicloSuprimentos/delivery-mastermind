@@ -80,6 +80,63 @@ function isMissingTableError(err) {
   return err && (err.code === '42P01' || String(err.message || '').includes('does not exist'));
 }
 
+const POSTGREST_CHUNK_SIZE = 60;
+const POSTGREST_PAGE_SIZE = 1000;
+
+/**
+ * Executa consultas `.in(...)` em lotes pequenos para evitar estouro de URI no
+ * PostgREST e pagina automaticamente quando o resultado pode atingir 1000 linhas.
+ */
+async function fetchInChunks(items, runQuery, { chunkSize = POSTGREST_CHUNK_SIZE, paginate = false, tolerateMissingTable = false } = {}) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  const uniqueItems = Array.from(new Set(items));
+  const chunks = [];
+  for (let i = 0; i < uniqueItems.length; i += chunkSize) {
+    chunks.push(uniqueItems.slice(i, i + chunkSize));
+  }
+
+  const results = [];
+  const concurrency = 4;
+
+  for (let i = 0; i < chunks.length; i += concurrency) {
+    const batch = chunks.slice(i, i + concurrency);
+    const batchRows = await Promise.all(
+      batch.map(async (chunk) => {
+        if (!paginate) {
+          const { data, error } = await runQuery(chunk);
+          if (error) {
+            if (tolerateMissingTable && isMissingTableError(error)) return [];
+            throw error;
+          }
+          return data || [];
+        }
+
+        const chunkRows = [];
+        let offset = 0;
+        while (true) {
+          const { data, error } = await runQuery(chunk, offset, offset + POSTGREST_PAGE_SIZE - 1);
+          if (error) {
+            if (tolerateMissingTable && isMissingTableError(error)) return [];
+            throw error;
+          }
+          const page = data || [];
+          chunkRows.push(...page);
+          if (page.length < POSTGREST_PAGE_SIZE) break;
+          offset += POSTGREST_PAGE_SIZE;
+        }
+        return chunkRows;
+      })
+    );
+
+    for (const rows of batchRows) {
+      results.push(...rows);
+    }
+  }
+
+  return results;
+}
+
 async function verifyAdminUser(req, supabase) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
@@ -810,7 +867,7 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
       }
 
       const routeIds = Array.isArray(payload.route_ids)
-        ? payload.route_ids.filter((id) => UUID_REGEX.test(String(id)))
+        ? Array.from(new Set(payload.route_ids.map(String).filter((id) => UUID_REGEX.test(id))))
         : [];
 
       if (routeIds.length === 0) {
@@ -818,23 +875,33 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         return true;
       }
 
-      const [{ data: routes }, { data: routeStops }] = await Promise.all([
-        supabase
-          .from('routes')
-          .select('id, status, updated_at, start_location_type, start_location_reference, end_location_type, end_location_reference')
-          .in('id', routeIds),
-        supabase
-          .from('route_stops')
-          .select('route_id, service_id, sequence_number')
-          .in('route_id', routeIds)
-          .order('sequence_number', { ascending: true }),
+      const [routes, routeStops] = await Promise.all([
+        fetchInChunks(routeIds, (chunk) =>
+          supabase
+            .from('routes')
+            .select('id, status, updated_at, start_location_type, start_location_reference, end_location_type, end_location_reference')
+            .in('id', chunk)
+        ),
+        fetchInChunks(
+          routeIds,
+          (chunk, from, to) =>
+            supabase
+              .from('route_stops')
+              .select('id, route_id, service_id, sequence_number')
+              .in('route_id', chunk)
+              .order('route_id', { ascending: true })
+              .order('sequence_number', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to),
+          { chunkSize: 25, paginate: true }
+        ),
       ]);
 
       const serviceIdSet = new Set();
-      for (const s of routeStops || []) {
+      for (const s of routeStops) {
         if (s.service_id) serviceIdSet.add(s.service_id);
       }
-      for (const r of routes || []) {
+      for (const r of routes) {
         if (r.start_location_type === 'service' && r.start_location_reference) serviceIdSet.add(r.start_location_reference);
         if (r.end_location_type === 'service' && r.end_location_reference) serviceIdSet.add(r.end_location_reference);
       }
@@ -845,15 +912,17 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
       const failureSet = new Set();
 
       if (allServiceIds.length > 0) {
-        const { data: services } = await supabase
-          .from('services')
-          .select('id, status, completed_at, updated_at, completion_details, failure_details')
-          .in('id', allServiceIds);
+        const services = await fetchInChunks(allServiceIds, (chunk) =>
+          supabase
+            .from('services')
+            .select('id, status, completed_at, updated_at, completion_details, failure_details')
+            .in('id', chunk)
+        );
 
         const missingChecklistIds = [];
         const missingFailureIds = [];
 
-        for (const svc of services || []) {
+        for (const svc of services) {
           serviceMap.set(svc.id, svc);
           if (svc.status === 'completed' && !svc.completion_details) {
             missingChecklistIds.push(svc.id);
@@ -864,46 +933,71 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
 
         // Consulta checklists/falhas apenas para registros legados sem JSON em services
         if (missingChecklistIds.length > 0 || missingFailureIds.length > 0) {
-          const [{ data: checklists }, { data: failures }] = await Promise.all([
-            missingChecklistIds.length > 0
-              ? supabase.from('service_checklists').select('service_id').in('service_id', missingChecklistIds)
-              : Promise.resolve({ data: [] }),
-            missingFailureIds.length > 0
-              ? supabase.from('service_failures').select('service_id').in('service_id', missingFailureIds)
-              : Promise.resolve({ data: [] }),
+          const [checklists, failures] = await Promise.all([
+            fetchInChunks(
+              missingChecklistIds,
+              (chunk, from, to) =>
+                supabase
+                  .from('service_checklists')
+                  .select('service_id')
+                  .in('service_id', chunk)
+                  .range(from, to),
+              { paginate: true, tolerateMissingTable: true }
+            ),
+            fetchInChunks(
+              missingFailureIds,
+              (chunk, from, to) =>
+                supabase
+                  .from('service_failures')
+                  .select('service_id')
+                  .in('service_id', chunk)
+                  .range(from, to),
+              { paginate: true, tolerateMissingTable: true }
+            ),
           ]);
 
-          for (const c of checklists || []) checklistSet.add(c.service_id);
-          for (const f of failures || []) failureSet.add(f.service_id);
+          for (const c of checklists) checklistSet.add(c.service_id);
+          for (const f of failures) failureSet.add(f.service_id);
         }
       }
 
       // Buscar tokens ativos (tolerante caso tabela ainda não exista)
       const activeTokenByRoute = new Map();
-      try {
-        const { data: tokens } = await supabase
-          .from('route_tokens')
-          .select('route_id, access_code, expires_at, last_accessed_at')
-          .in('route_id', routeIds)
-          .eq('revoked', false)
-          .gt('expires_at', new Date().toISOString())
-          .order('created_at', { ascending: false });
+      const nowIso = new Date().toISOString();
+      const tokens = await fetchInChunks(
+        routeIds,
+        (chunk, from, to) =>
+          supabase
+            .from('route_tokens')
+            .select('id, route_id, access_code, expires_at, last_accessed_at, created_at')
+            .in('route_id', chunk)
+            .eq('revoked', false)
+            .gt('expires_at', nowIso)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
+            .range(from, to),
+        { chunkSize: 50, paginate: true, tolerateMissingTable: true }
+      );
 
-        for (const t of tokens || []) {
-          if (!activeTokenByRoute.has(t.route_id)) {
-            activeTokenByRoute.set(t.route_id, t);
-          }
+      for (const t of tokens) {
+        if (!activeTokenByRoute.has(t.route_id)) {
+          activeTokenByRoute.set(t.route_id, {
+            route_id: t.route_id,
+            access_code: t.access_code,
+            expires_at: t.expires_at,
+            last_accessed_at: t.last_accessed_at,
+          });
         }
-      } catch (_) {}
+      }
 
       const stopsByRoute = new Map();
-      for (const s of routeStops || []) {
+      for (const s of routeStops) {
         if (!stopsByRoute.has(s.route_id)) stopsByRoute.set(s.route_id, []);
         stopsByRoute.get(s.route_id).push(s.service_id);
       }
 
       const progressMap = {};
-      for (const r of routes || []) {
+      for (const r of routes) {
         const svcIds = new Set();
         if (r.start_location_type === 'service' && r.start_location_reference) svcIds.add(r.start_location_reference);
         for (const sid of stopsByRoute.get(r.id) || []) {
@@ -1435,4 +1529,4 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
   }
 }
 
-module.exports = { handleDriverApi };
+module.exports = { handleDriverApi, fetchInChunks };

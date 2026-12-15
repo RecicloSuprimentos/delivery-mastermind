@@ -11,7 +11,11 @@ import { formatDateTime } from "./utils";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { RouteMonitorModal } from "@/components/driver/RouteMonitorModal";
-import { computeLocalRouteProgress, getProgressBarSegments } from "@/utils/routeProgress";
+import {
+  computeLocalRouteProgress,
+  getProgressBarSegments,
+  selectEffectiveRouteProgress,
+} from "@/utils/routeProgress";
 
 interface RouteListItemProps {
   route: Route;
@@ -31,7 +35,8 @@ export const RouteListItem = ({
 }: RouteListItemProps) => {
   const [isMonitorOpen, setIsMonitorOpen] = useState(false);
 
-  const effectiveProgress = progress ?? computeLocalRouteProgress(route);
+  const localProgress = computeLocalRouteProgress(route);
+  const effectiveProgress = selectEffectiveRouteProgress(progress, localProgress);
   const { completedPct, failedPct } = effectiveProgress
     ? getProgressBarSegments(effectiveProgress)
     : { completedPct: 0, failedPct: 0 };
@@ -72,7 +77,10 @@ export const RouteListItem = ({
               <div className="flex-1 space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="font-medium text-gray-700">
-                    Concluídos: <strong>{completedPct}%</strong>
+                    Concluídos:{" "}
+                    <strong>
+                      {effectiveProgress.completed} de {effectiveProgress.total} ({completedPct}%)
+                    </strong>
                   </span>
                   <span className="text-amber-700 font-medium">
                     Pendentes: {effectiveProgress.pending}
@@ -104,7 +112,7 @@ export const RouteListItem = ({
                   value={completedPct}
                   secondaryValue={failedPct}
                   indicatorClassName="bg-vibe-done"
-                  className="h-1.5 bg-gray-200"
+                  className="h-2 bg-gray-200"
                 />
               </div>
 

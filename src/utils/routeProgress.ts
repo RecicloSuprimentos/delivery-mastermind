@@ -41,34 +41,41 @@ export const getUniqueRouteServiceIds = (
 export const computeLocalRouteProgress = (route: Route): RouteProgressSummary | undefined => {
   const uniqueIds = getUniqueRouteServiceIds(route);
   const statusByServiceId = new Map<string, string>();
+  let lastUpdatedAt: string | null = route.updated_at || null;
 
   for (const stop of route.route_stops || []) {
     if (stop?.service_id && stop.service?.status) {
       statusByServiceId.set(stop.service_id, stop.service.status);
     }
+    const candidates = [stop?.service?.completed_at, stop?.service?.updated_at].filter(
+      (v): v is string => Boolean(v)
+    );
+    for (const ts of candidates) {
+      if (!lastUpdatedAt || new Date(ts) > new Date(lastUpdatedAt)) {
+        lastUpdatedAt = ts;
+      }
+    }
   }
 
   if (statusByServiceId.size === 0) return undefined;
+
+  const trackedIds = uniqueIds.filter((id) => statusByServiceId.has(id));
+  const idsToCount = trackedIds.length > 0 ? trackedIds : Array.from(statusByServiceId.keys());
 
   let completed = 0;
   let failed = 0;
   let inTransit = 0;
   let notStarted = 0;
 
-  for (const svcId of uniqueIds) {
+  for (const svcId of idsToCount) {
     const status = statusByServiceId.get(svcId);
-    if (!status) {
-      notStarted++;
-      continue;
-    }
-
     if (status === "completed") completed++;
     else if (status === "cancelled") failed++;
     else if (status === "in-transit") inTransit++;
     else notStarted++;
   }
 
-  const total = uniqueIds.length;
+  const total = idsToCount.length;
   const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
   const rawFailedPercent = total > 0 ? Math.round((failed / total) * 100) : 0;
   const failedPercent = Math.min(Math.max(0, 100 - percent), rawFailedPercent);
@@ -82,12 +89,27 @@ export const computeLocalRouteProgress = (route: Route): RouteProgressSummary | 
     pending: notStarted + inTransit,
     not_started: notStarted,
     proofs_count: 0,
-    last_updated_at: route.updated_at || null,
+    last_updated_at: lastUpdatedAt,
     percent,
     failed_percent: failedPercent,
     treated_percent: treatedPercent,
     active_token: null,
   };
+};
+
+/**
+ * Seleciona o resumo efetivo da rota, impedindo que uma resposta degradada
+ * (`total === 0`) sobrescreva um cálculo local válido com paradas conhecidas.
+ */
+export const selectEffectiveRouteProgress = (
+  apiProgress?: RouteProgressSummary | null,
+  localProgress?: RouteProgressSummary | null
+): RouteProgressSummary | undefined => {
+  if (!apiProgress) return localProgress ?? undefined;
+  if (apiProgress.total === 0 && localProgress && localProgress.total > 0) {
+    return localProgress;
+  }
+  return apiProgress;
 };
 
 export const getProgressBarSegments = (progress: {
