@@ -6,13 +6,23 @@ import { formatDuration, formatIntervalDuration } from "./utils";
 import { statusTranslations } from "../RoutePrintService";
 import { formatAgentDisplay } from "@/utils/agentDisplay";
 import { queryKeys } from "@/lib/queryKeys";
+import type { RouteDistanceStat } from "@/hooks/useRoutesProgress";
+import { getUniqueRouteServiceIds } from "@/utils/routeProgress";
 
 interface RouteStatsProps {
   route: Route;
+  distanceStats?: RouteDistanceStat | null;
+  disableIndividualFetch?: boolean;
 }
 
-export const RouteStats = ({ route }: RouteStatsProps) => {
-  const { data: realStats } = useQuery({
+export const RouteStats = ({
+  route,
+  distanceStats,
+  disableIndividualFetch = false,
+}: RouteStatsProps) => {
+  const isStartedRoute = route.status === "in-progress" || route.status === "completed";
+
+  const { data: individualStats } = useQuery({
     queryKey: queryKeys.routes.stats(route.id),
     queryFn: async () => {
       const { data, error } = await supabase
@@ -37,8 +47,11 @@ export const RouteStats = ({ route }: RouteStatsProps) => {
         total_duration: '00:00:00'
       };
     },
-    enabled: route.status !== 'draft'
+    enabled: !disableIndividualFetch && distanceStats === undefined && isStartedRoute,
+    staleTime: route.status === "completed" ? 5 * 60_000 : 60_000,
   });
+
+  const realStats = distanceStats ?? individualStats;
 
   const getVibeStatusColor = (status: string) => {
     switch(status) {
@@ -54,10 +67,7 @@ export const RouteStats = ({ route }: RouteStatsProps) => {
     }
   };
 
-  const middleStopsCount = route.route_stops?.length || 0;
-  const startServiceCount = route.start_location_type === "service" ? 1 : 0;
-  const endServiceCount = (route.end_location_type === "service" && route.end_location_reference !== route.start_location_reference) ? 1 : 0;
-  const totalServices = middleStopsCount + startServiceCount + endServiceCount;
+  const totalServices = getUniqueRouteServiceIds(route).length;
   const agentDisplay = formatAgentDisplay(route.agent?.name, route.agent_alias);
 
   return (

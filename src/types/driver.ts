@@ -86,9 +86,12 @@ export interface RouteProgressSummary {
   failed: number;
   in_transit: number;
   pending: number;
+  not_started?: number;
   proofs_count: number;
   last_updated_at?: string | null;
   percent: number;
+  failed_percent?: number;
+  treated_percent?: number;
   active_token?: {
     access_code: string;
     expires_at: string;

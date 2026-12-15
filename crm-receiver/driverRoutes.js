@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { summarizeRouteServicesProgress } = require('./routeProgress');
 
 const TOKEN_TTL_HOURS = 12;
 const ACCESS_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Sem I, O, 0, 1
@@ -258,54 +259,8 @@ async function getCompleteStopsForRoute(supabase, route) {
 }
 
 function computeRouteProgress(stops, routeUpdatedAt) {
-  let completed = 0;
-  let failed = 0;
-  let inTransit = 0;
-  let pending = 0;
-  let proofsCount = 0;
-  let lastUpdatedAt = routeUpdatedAt || null;
-
-  for (const stop of stops) {
-    const svc = stop.service;
-    if (!svc) continue;
-
-    if (svc.status === 'completed') completed++;
-    else if (svc.status === 'cancelled') failed++;
-    else if (svc.status === 'in-transit') inTransit++;
-    else pending++;
-
-    if (svc.completion_details?.podPhotoUrl || svc.failure_details?.podPhotoUrl || svc.status === 'completed' || svc.status === 'cancelled') {
-      if (svc.completion_details || svc.failure_details) {
-        proofsCount++;
-      }
-    }
-
-    const candidates = [
-      svc.completed_at,
-      svc.updated_at,
-      svc.completion_details?.completedAt,
-      svc.failure_details?.completedAt,
-    ].filter(Boolean);
-
-    for (const ts of candidates) {
-      if (!lastUpdatedAt || new Date(ts) > new Date(lastUpdatedAt)) {
-        lastUpdatedAt = ts;
-      }
-    }
-  }
-
-  const total = stops.length;
-  return {
-    total,
-    completed,
-    failed,
-    in_transit: inTransit,
-    pending: pending + inTransit,
-    not_started: pending,
-    proofs_count: proofsCount,
-    last_updated_at: lastUpdatedAt,
-    percent: total > 0 ? Math.round(((completed + failed) / total) * 100) : 0,
-  };
+  const services = (stops || []).map((s) => s.service).filter(Boolean);
+  return summarizeRouteServicesProgress(services, { routeUpdatedAt });
 }
 
 async function resolveActiveToken(supabase, { token, access_code }) {
@@ -890,18 +845,37 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
       const failureSet = new Set();
 
       if (allServiceIds.length > 0) {
-        const [{ data: services }, { data: checklists }, { data: failures }] = await Promise.all([
-          supabase
-            .from('services')
-            .select('id, status, completed_at, updated_at, completion_details, failure_details')
-            .in('id', allServiceIds),
-          supabase.from('service_checklists').select('service_id, photo_url').in('service_id', allServiceIds),
-          supabase.from('service_failures').select('service_id, photo_url').in('service_id', allServiceIds),
-        ]);
+        const { data: services } = await supabase
+          .from('services')
+          .select('id, status, completed_at, updated_at, completion_details, failure_details')
+          .in('id', allServiceIds);
 
-        for (const svc of services || []) serviceMap.set(svc.id, svc);
-        for (const c of checklists || []) checklistSet.add(c.service_id);
-        for (const f of failures || []) failureSet.add(f.service_id);
+        const missingChecklistIds = [];
+        const missingFailureIds = [];
+
+        for (const svc of services || []) {
+          serviceMap.set(svc.id, svc);
+          if (svc.status === 'completed' && !svc.completion_details) {
+            missingChecklistIds.push(svc.id);
+          } else if (svc.status === 'cancelled' && !svc.failure_details) {
+            missingFailureIds.push(svc.id);
+          }
+        }
+
+        // Consulta checklists/falhas apenas para registros legados sem JSON em services
+        if (missingChecklistIds.length > 0 || missingFailureIds.length > 0) {
+          const [{ data: checklists }, { data: failures }] = await Promise.all([
+            missingChecklistIds.length > 0
+              ? supabase.from('service_checklists').select('service_id').in('service_id', missingChecklistIds)
+              : Promise.resolve({ data: [] }),
+            missingFailureIds.length > 0
+              ? supabase.from('service_failures').select('service_id').in('service_id', missingFailureIds)
+              : Promise.resolve({ data: [] }),
+          ]);
+
+          for (const c of checklists || []) checklistSet.add(c.service_id);
+          for (const f of failures || []) failureSet.add(f.service_id);
+        }
       }
 
       // Buscar tokens ativos (tolerante caso tabela ainda não exista)
@@ -937,44 +911,18 @@ async function handleDriverApi(req, res, url, supabase, corsHeaders) {
         }
         if (r.end_location_type === 'service' && r.end_location_reference) svcIds.add(r.end_location_reference);
 
-        let completed = 0;
-        let failed = 0;
-        let pending = 0;
-        let inTransit = 0;
-        let proofsCount = 0;
-        let lastUpdatedAt = r.updated_at || null;
-
+        const routeServices = [];
         for (const sid of svcIds) {
           const svc = serviceMap.get(sid);
-          if (!svc) continue;
-          if (svc.status === 'completed') completed++;
-          else if (svc.status === 'cancelled') failed++;
-          else if (svc.status === 'in-transit') inTransit++;
-          else pending++;
-
-          if (svc.completion_details || svc.failure_details || checklistSet.has(sid) || failureSet.has(sid)) {
-            proofsCount++;
-          }
-
-          for (const ts of [svc.completed_at, svc.updated_at].filter(Boolean)) {
-            if (!lastUpdatedAt || new Date(ts) > new Date(lastUpdatedAt)) {
-              lastUpdatedAt = ts;
-            }
-          }
+          if (svc) routeServices.push(svc);
         }
 
-        const total = svcIds.size;
-        progressMap[r.id] = {
-          total,
-          completed,
-          failed,
-          in_transit: inTransit,
-          pending: pending + inTransit,
-          proofs_count: proofsCount,
-          last_updated_at: lastUpdatedAt,
-          percent: total > 0 ? Math.round(((completed + failed) / total) * 100) : 0,
-          active_token: activeTokenByRoute.get(r.id) || null,
-        };
+        progressMap[r.id] = summarizeRouteServicesProgress(routeServices, {
+          routeUpdatedAt: r.updated_at || null,
+          legacyChecklistIds: checklistSet,
+          legacyFailureIds: failureSet,
+          activeToken: activeTokenByRoute.get(r.id) || null,
+        });
       }
 
       sendJson(res, 200, { progress: progressMap }, corsHeaders);

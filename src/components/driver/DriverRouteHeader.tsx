@@ -4,6 +4,7 @@ import { ptBR } from "date-fns/locale";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import type { DriverRoutePayload } from "@/types/driver";
+import { getProgressBarSegments } from "@/utils/routeProgress";
 
 export type DriverStopFilter = "all" | "pending" | "done";
 
@@ -48,6 +49,7 @@ export const DriverRouteHeader = ({
     : null;
 
   const doneCount = progress.completed + progress.failed;
+  const { completedPct, failedPct } = getProgressBarSegments(progress);
 
   return (
     <header className="bg-white border-b shadow-sm sticky top-0 z-20">
@@ -114,11 +116,16 @@ export const DriverRouteHeader = ({
         <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-gray-800">
-              Progresso: {doneCount} de {progress.total} paradas ({progress.percent}%)
+              Concluídas: {progress.completed} de {progress.total} paradas ({completedPct}%)
             </span>
             <span className="text-gray-500">Expira {formattedExpires}</span>
           </div>
-          <Progress value={progress.percent} className="h-2.5" />
+          <Progress
+            value={completedPct}
+            secondaryValue={failedPct}
+            indicatorClassName="bg-vibe-done"
+            className="h-2.5 bg-gray-200"
+          />
           <div className="flex items-center justify-between text-[11px] font-medium pt-0.5">
             <span className="text-amber-700">Pendentes: {progress.pending}</span>
             <span className="text-green-700">Concluídas: {progress.completed}</span>

@@ -6,7 +6,7 @@ import { printRoute, statusTranslations } from "./RoutePrintService";
 import type { Route } from "@/types/routes";
 import { useState, useEffect, useMemo } from "react";
 import { useInView } from "react-intersection-observer";
-import { useRoutesProgress } from "@/hooks/useRoutesProgress";
+import { useRoutesDistanceBatch, useRoutesProgress } from "@/hooks/useRoutesProgress";
 import { queryKeys } from "@/lib/queryKeys";
 
 const filters = [
@@ -50,6 +50,7 @@ export const RoutesList = () => {
           agent_id,
           agent_alias,
           start_time,
+          updated_at,
           total_distance,
           total_duration,
           status,
@@ -58,7 +59,10 @@ export const RoutesList = () => {
           end_location_type,
           end_location_reference,
           agent:system_users(name),
-          route_stops(service_id)
+          route_stops(
+            service_id,
+            service:services(id, status, completed_at, updated_at)
+          )
         `)
         .order("created_at", { ascending: false })
         .range(from, to);
@@ -97,6 +101,7 @@ export const RoutesList = () => {
   const routes = useMemo(() => data?.pages.flatMap((page) => page) || [], [data]);
   const routeIds = useMemo(() => routes.map((r) => r.id), [routes]);
   const { data: progressMap, refetch: refetchProgress } = useRoutesProgress(routeIds);
+  const { data: distanceMap } = useRoutesDistanceBatch(routes);
 
   return (
     <div className="space-y-4 pb-10">
@@ -136,6 +141,7 @@ export const RoutesList = () => {
               onPrint={printRoute}
               statusTranslations={statusTranslations}
               progress={progressMap?.[route.id]}
+              distanceStats={distanceMap?.[route.id]}
               onRefreshProgress={() => refetchProgress()}
             />
           ))}

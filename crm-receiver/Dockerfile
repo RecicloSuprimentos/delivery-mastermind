@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json .
 RUN npm install --production
 
-COPY server.js driverRoutes.js ./
+COPY server.js driverRoutes.js routeProgress.js ./
 
 EXPOSE 3001
 

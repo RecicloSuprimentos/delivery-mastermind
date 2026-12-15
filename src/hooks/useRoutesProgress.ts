@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { DriverStop, RouteActivityLog, RouteProgressSummary } from "@/types/driver";
+import type { Route } from "@/types/routes";
 import { queryKeys } from "@/lib/queryKeys";
 
 export const useRoutesProgress = (routeIds: string[]) => {
@@ -31,9 +32,51 @@ export const useRoutesProgress = (routeIds: string[]) => {
       return (json.progress || {}) as Record<string, RouteProgressSummary>;
     },
     enabled: sortedIds.length > 0,
-    refetchInterval: 15000,
+    placeholderData: keepPreviousData,
+    refetchInterval: 60000,
     refetchOnMount: "always",
     staleTime: 0,
+  });
+};
+
+export interface RouteDistanceStat {
+  total_distance: number;
+  total_duration: string;
+}
+
+export const useRoutesDistanceBatch = (routes: Route[]) => {
+  const startedRouteIds = routes
+    .filter((r) => r.status === "in-progress" || r.status === "completed")
+    .map((r) => r.id)
+    .sort();
+
+  return useQuery<Record<string, RouteDistanceStat>>({
+    queryKey: queryKeys.routes.distancesBatch(startedRouteIds.join(",")),
+    queryFn: async () => {
+      if (startedRouteIds.length === 0) return {};
+
+      const { data, error } = await supabase.rpc("calculate_routes_distance_batch", {
+        p_route_ids: startedRouteIds,
+      });
+
+      if (error) {
+        console.warn("[useRoutesDistanceBatch] Fallback para cálculo individual:", error.message);
+        return {};
+      }
+
+      const map: Record<string, RouteDistanceStat> = {};
+      for (const row of data || []) {
+        if (!row?.route_id) continue;
+        map[row.route_id] = {
+          total_distance: Number(row.total_distance || 0),
+          total_duration: String(row.total_duration || "00:00:00"),
+        };
+      }
+      return map;
+    },
+    enabled: startedRouteIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60000,
   });
 };
 

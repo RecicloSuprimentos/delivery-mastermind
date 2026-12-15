@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useAdminRouteDetails } from "@/hooks/useRoutesProgress";
 import { formatAgentDisplay } from "@/utils/agentDisplay";
+import { getProgressBarSegments } from "@/utils/routeProgress";
 
 interface RouteMonitorModalProps {
   routeId: string | null;
@@ -108,16 +109,28 @@ export const RouteMonitorModal = ({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-gray-600">
-                <span>Progresso geral: {data.progress.percent}%</span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  Última atualização: {fmtDate(data.progress.last_updated_at)}
-                </span>
-              </div>
-              <Progress value={data.progress.percent} className="h-2.5" />
-            </div>
+            {(() => {
+              const { completedPct, failedPct } = getProgressBarSegments(data.progress);
+              return (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs text-gray-600">
+                    <span>
+                      Concluídos: {data.progress.completed} de {data.progress.total} ({completedPct}%)
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      Última atualização: {fmtDate(data.progress.last_updated_at)}
+                    </span>
+                  </div>
+                  <Progress
+                    value={completedPct}
+                    secondaryValue={failedPct}
+                    indicatorClassName="bg-vibe-done"
+                    className="h-2.5 bg-gray-200"
+                  />
+                </div>
+              );
+            })()}
 
             {data.route && (
               <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-50 border rounded-lg px-3 py-2 text-xs text-gray-700">

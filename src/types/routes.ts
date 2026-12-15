@@ -41,11 +41,22 @@ export interface Route {
   total_distance: number;
   total_duration: number;
   status: string;
+  start_location_type?: "operational_base" | "service" | string | null;
+  start_location_reference?: string | null;
+  end_location_type?: "operational_base" | "service" | string | null;
+  end_location_reference?: string | null;
+  updated_at?: string | null;
   agent: {
     name: string;
   } | null;
   route_stops: {
     service_id: string;
+    service?: {
+      id?: string;
+      status?: string | null;
+      completed_at?: string | null;
+      updated_at?: string | null;
+    } | null;
   }[];
 }
 

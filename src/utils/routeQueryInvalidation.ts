@@ -20,6 +20,7 @@ export const invalidateRouteAndServiceQueries = async (
     queryClient.invalidateQueries({ queryKey: queryKeys.routes.detailPrefix }),
     queryClient.invalidateQueries({ queryKey: queryKeys.routes.availableServicesPrefix }),
     queryClient.invalidateQueries({ queryKey: queryKeys.routes.statsPrefix }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.routes.distancesBatchPrefix }),
     queryClient.invalidateQueries({ queryKey: queryKeys.routes.progressPrefix }),
     queryClient.invalidateQueries({ queryKey: queryKeys.routes.adminDetailsPrefix }),
     queryClient.invalidateQueries({ queryKey: queryKeys.services.all }),

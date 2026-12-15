@@ -4,18 +4,21 @@ import { format, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Route } from "@/types/routes";
 import type { RouteProgressSummary } from "@/types/driver";
+import type { RouteDistanceStat } from "@/hooks/useRoutesProgress";
 import { RouteActions } from "./RouteActions";
 import { RouteStats } from "./RouteStats";
 import { formatDateTime } from "./utils";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { RouteMonitorModal } from "@/components/driver/RouteMonitorModal";
+import { computeLocalRouteProgress, getProgressBarSegments } from "@/utils/routeProgress";
 
 interface RouteListItemProps {
   route: Route;
   onPrint: (route: Route) => void;
   statusTranslations: Record<string, string>;
   progress?: RouteProgressSummary;
+  distanceStats?: RouteDistanceStat | null;
   onRefreshProgress?: () => void;
 }
 
@@ -23,13 +26,19 @@ export const RouteListItem = ({
   route,
   onPrint,
   progress,
+  distanceStats,
   onRefreshProgress,
 }: RouteListItemProps) => {
   const [isMonitorOpen, setIsMonitorOpen] = useState(false);
 
+  const effectiveProgress = progress ?? computeLocalRouteProgress(route);
+  const { completedPct, failedPct } = effectiveProgress
+    ? getProgressBarSegments(effectiveProgress)
+    : { completedPct: 0, failedPct: 0 };
+
   const formattedLastUpdate = (() => {
-    if (!progress?.last_updated_at) return null;
-    const d = new Date(progress.last_updated_at);
+    if (!effectiveProgress?.last_updated_at) return null;
+    const d = new Date(effectiveProgress.last_updated_at);
     return isValid(d) ? format(d, "dd/MM HH:mm", { locale: ptBR }) : null;
   })();
 
@@ -52,27 +61,31 @@ export const RouteListItem = ({
             />
           </div>
 
-          <RouteStats route={route} />
+          <RouteStats
+            route={route}
+            distanceStats={distanceStats}
+            disableIndividualFetch={true}
+          />
 
-          {progress && route.status !== "cancelled" && (
+          {effectiveProgress && route.status !== "cancelled" && (
             <div className="pt-2 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="flex-1 space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="font-medium text-gray-700">
-                    Progresso: <strong>{progress.percent}%</strong>
+                    Concluídos: <strong>{completedPct}%</strong>
                   </span>
                   <span className="text-amber-700 font-medium">
-                    Pendentes: {progress.pending}
+                    Pendentes: {effectiveProgress.pending}
                   </span>
                   <span className="text-green-700 font-medium">
-                    Realizadas: {progress.completed}
+                    Realizadas: {effectiveProgress.completed}
                   </span>
                   <span className="text-red-700 font-medium">
-                    Não realizadas: {progress.failed}
+                    Não realizadas: {effectiveProgress.failed}
                   </span>
                   <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
                     <Camera className="w-3.5 h-3.5" />
-                    Comprovantes: {progress.proofs_count}
+                    Comprovantes: {effectiveProgress.proofs_count}
                   </span>
                   {formattedLastUpdate && (
                     <span className="inline-flex items-center gap-1 text-gray-500">
@@ -80,14 +93,19 @@ export const RouteListItem = ({
                       Atualizado: {formattedLastUpdate}
                     </span>
                   )}
-                  {progress.active_token?.access_code && (
+                  {effectiveProgress.active_token?.access_code && (
                     <span className="inline-flex items-center gap-1 bg-primary/10 text-primary px-2 py-0.5 rounded font-mono font-semibold">
                       <KeyRound className="w-3 h-3" />
-                      {progress.active_token.access_code}
+                      {effectiveProgress.active_token.access_code}
                     </span>
                   )}
                 </div>
-                <Progress value={progress.percent} className="h-1.5" />
+                <Progress
+                  value={completedPct}
+                  secondaryValue={failedPct}
+                  indicatorClassName="bg-vibe-done"
+                  className="h-1.5 bg-gray-200"
+                />
               </div>
 
               <Button

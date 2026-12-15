@@ -634,6 +634,16 @@ export type Database = {
           total_duration: unknown
         }[]
       }
+      calculate_routes_distance_batch: {
+        Args: {
+          p_route_ids: string[]
+        }
+        Returns: {
+          route_id: string
+          total_distance: number
+          total_duration: unknown
+        }[]
+      }
       cancel_route: {
         Args: {
           route_id_param: string

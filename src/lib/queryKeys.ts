@@ -6,6 +6,8 @@ export const queryKeys = {
     detail: (routeId?: string | null) => ["route", routeId] as const,
     statsPrefix: ["route-stats"] as const,
     stats: (routeId: string) => ["route-stats", routeId] as const,
+    distancesBatchPrefix: ["routes-distances-batch"] as const,
+    distancesBatch: (idsKey: string) => ["routes-distances-batch", idsKey] as const,
     progressPrefix: ["routes-progress"] as const,
     progress: (idsKey: string) => ["routes-progress", idsKey] as const,
     adminDetailsPrefix: ["admin-route-details"] as const,
