@@ -60,6 +60,7 @@ export const useRealtimeServices = () => {
         () => {
           debouncedInvalidateServices();
           debouncedInvalidateRoutes();
+          debouncedInvalidateAgents();
         }
       )
       .on(
@@ -72,6 +73,7 @@ export const useRealtimeServices = () => {
         () => {
           debouncedInvalidateRoutes();
           debouncedInvalidateServices();
+          debouncedInvalidateAgents();
         }
       )
       .on(

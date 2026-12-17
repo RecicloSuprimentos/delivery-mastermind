@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => ({
         changeOrigin: true,
         secure: true,
       },
-      '/realtime': {
+      '/realtime/v1': {
         target: 'https://supabase.mgbase.com.br',
         changeOrigin: true,
         secure: true,

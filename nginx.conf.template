@@ -1,6 +1,7 @@
 server {
     listen 80;
     server_name _;
+    absolute_redirect off;
 
     # Diretório onde o Vite/React joga o build (stage 2 do Dockerfile)
     root /usr/share/nginx/html;
@@ -18,6 +19,17 @@ server {
     location = /index.html {
         add_header Cache-Control "no-store, no-cache, must-revalidate";
         try_files $uri =404;
+    }
+
+    # Rota SPA /realtime e /realtime/: evita 301 p/ http:// e conflito com o proxy WebSocket do Supabase (/realtime/v1/*)
+    location = /realtime {
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+        try_files /index.html =404;
+    }
+
+    location = /realtime/ {
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+        try_files /index.html =404;
     }
 
     # Rota raiz da SPA (React Router fallback)
@@ -57,8 +69,8 @@ server {
     }
 
     # Realtime usa WebSockets, precisa das tags Upgrade e Connection
-    location /realtime/ {
-        proxy_pass https://supabase.mgbase.com.br/realtime/;
+    location /realtime/v1/ {
+        proxy_pass https://supabase.mgbase.com.br/realtime/v1/;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
